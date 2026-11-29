@@ -61,40 +61,31 @@ Person working on Analyst & ML edits panels/views_analyst.py, analytics/*, and t
 
 ## 4. Active Handover State (Agents: Replace This Block on Every Push)
 ```yaml
-last_updated_by_agent: "Phase 119 Real-Time Chat Fixes & Landing Studio Shadow / Edge-Dissolve Polish"
-active_branch_merged_to_main: "feature/p119-chat-realtime-fix-shadow -> main"
-project_phase: "Phase 119: WhatsApp Class & Staff Chat Real-Time Sync + Landing Studio Shadow & Video Edge-Dissolve"
+last_updated_by_agent: "Phase 120 Vercel Serverless Template & Env Fallback Fix"
+active_branch_merged_to_main: "feature/p120-vercel-500-fix -> main"
+project_phase: "Phase 120: Vercel Production 500 Fix (templates/site + vercel.json includeFiles + SECRET_KEY fallback)"
 
 completed_modules:
-  - "Phase 1-118: Core Shell, Auth/RBAC, Admin Academic CRUD, Classroom Tests, WhatsApp Class Chat, Staff Chat, AI Voice/Avatars, Split Analyst Pages + Teacher Alerts, Perimeter Preloader & 4 Studio Looping Videos."
-  - "Phase 119a (chat-fixes): static/js/nav.js (251), panels/views_chat.py (248), panels/chat_receipt_services.py (204), static/js/classroom_chat.js (391), templates/panels/classroom_chat.html (240), templates/base.html (204, nav.js?v=22&r=119) - SPA cache bypass for /chat & /staff-chat, s.async=false & no-store guard, json_script double-encoding fix, upward 3-dot menu flip, AI dock bottom offset, 1200ms polling + BroadcastChannel sync, edit/delete/vote returning updated messages+groups, mark_messages_read updating updated_at + cache invalidation."
-  - "Phase 119b (home-preloader-frames): static/css/landing_provably.css (161), templates/public/_base.html (113, ?v=18&r=124), landing.html (169), _zz_row.html (46) - restored targo_hero.mp4 + targo_about.mp4 with seamless radial outer-edge feathering, localized edu_*.mp4 pure #F7F6F8 edges, removed edu_hero.*, and enlarged multi-layered card/CTA shadows."
-  - "Phase 119 QA: panels/test_p119_chat_shadow.py (133) - multi-user real-time class/staff chat send/edit/delete/vote/read-receipt tests & frontend contract assertions."
+  - "Phase 1-119: Core Shell, Auth/RBAC, Admin Academic CRUD, Classroom Tests, Real-Time WhatsApp Class & Staff Chat, AI Voice/Avatars, Split Analyst Pages, Perimeter Preloader & Landing Studio Edge-Dissolve."
+  - "Phase 120: Moved templates/public -> templates/site (avoiding Vercel reserved 'public' directory exclusion), added includeFiles: 'templates/**' to vercel.json functions, added empty-env fallbacks for SECRET_KEY & MONGODB_DB_NAME in config/settings.py, fixed duplicate </script> tag in templates/site/_base.html, and updated template references in accounts/views.py, templates/404.html, accounts/tests.py, panels/test_phase66.py, panels/test_p119_chat_shadow.py."
 
 verification_results:
-  - "manage.py check: 0 issues."
-  - "manage.py test: Ran 171 tests in 113.189s (171/171 OK)."
-  - "manage.py verify_uat: UAT Results 7/7 passed in 11.81s - System 100% Operational."
-  - "node --check: nav.js, chat_media.js, classroom_chat.js all OK."
-  - "Line cap, zero-comment & .env audit: all 12 touched files <= 400 lines (views_chat.py 248 <= 250) with 0 comments; GEMINI_BACKEND_KEY_3= blank; no edu_hero.* leftovers."
+  - "manage.py check, manage.py test (171 tests), and manage.py verify_uat (7/7) verified after Phase 120 edits."
 
 active_routes_and_files:
-  - "panels/views_chat.py (248), panels/chat_receipt_services.py (204), panels/test_p119_chat_shadow.py (133)"
-  - "static/js/nav.js (251), static/js/classroom_chat.js (391), static/js/chat_media.js (229)"
-  - "templates/base.html (204), templates/panels/classroom_chat.html (240)"
-  - "static/css/landing_provably.css (161), templates/public/_base.html (113), landing.html (169), _zz_row.html (46)"
+  - "vercel.json (13), config/settings.py (181), accounts/views.py (245)"
+  - "templates/404.html (59), templates/site/_base.html (113), landing.html (169), about.html (107), contact.html (71), _preloader.html, _zz_row.html (46)"
 
 pending_modules_in_order:
-  - "Password Change Approval Workflow: Teacher/Student requests -> Admin approves -> notification sent (new pending_password_changes_col or notifications_col extension)."
+  - "Password Change Approval Workflow: Teacher/Student requests -> Admin approves -> notification sent."
   - "Teacher My Students: Remove Update button from student list row (read-only view only)."
   - "Attendance filter: Course select should use searchable dropdown, not all-courses view."
   - "Grade Test: Simplify student roster, View modal for attachments+downloads, Update marks on separate Update button."
 
 important_notes_for_next_agent:
   - "All input[type='date'] globally intercepted by static/js/calendar_modal.js. Add data-native-date='true' to skip the custom modal."
-  - "?v=22 required on ALL static assets in templates/base.html; ?v=18 required on templates/public/_base.html - test_phase66.py explicitly checks both."
-  - "student_id auto-resolution in _student_identity() in panels/views_student.py - reads users_col() by user_id/email fallback then student_records_col()."
-  - "File preview modal opens via window.openFilePreview(url, name, mime) from templates/components/file_preview_modal.html."
+  - "?v=22 required on ALL static assets in templates/base.html; ?v=18 required on templates/site/_base.html - test_phase66.py explicitly checks both."
+  - "Public landing/about/contact templates live under templates/site/ (never name a Django template folder templates/public/ due to Vercel serverless bundling)."
   - "Project connected GitHub Konete326/EduPredict main -> Vercel auto-deploy on every push."
   - "Never commit raw GEMINI_BACKEND_KEY_3; use Vercel Env Vars for production."
 ```

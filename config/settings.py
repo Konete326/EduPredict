@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-edupredict-dev-fallback-key')
+SECRET_KEY = os.getenv('SECRET_KEY') or 'django-insecure-edupredict-dev-fallback-key'
 
 DEBUG = os.getenv('DEBUG', 'True').strip().lower() in ('true', '1', 'yes')
 
@@ -127,7 +127,7 @@ WHITENOISE_MANIFEST_STRICT = os.getenv('WHITENOISE_MANIFEST_STRICT', 'False').st
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MONGODB_URI = os.getenv('MONGODB_URI', '')
-MONGODB_DB_NAME = os.getenv('MONGODB_DB_NAME', 'edupredict_db')
+MONGODB_DB_NAME = os.getenv('MONGODB_DB_NAME') or 'edupredict_db'
 
 SENTRY_DSN = os.getenv('SENTRY_DSN', '').strip()
 if SENTRY_DSN:

@@ -362,5 +362,5 @@ class PublicContactAndLandingTests(SimpleTestCase):
         self.assertNotIn("scale(1.35)", css_src)
         self.assertNotIn("scale(1.6)", css_src)
 
-        public_base = (base_dir / "templates" / "public" / "_base.html").read_text(encoding="utf-8")
+        public_base = (base_dir / "templates" / "site" / "_base.html").read_text(encoding="utf-8")
         self.assertIn("?v=18", public_base)

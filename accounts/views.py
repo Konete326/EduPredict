@@ -21,7 +21,7 @@ def root_redirect(request):
             return redirect(get_dashboard_route(role))
     return render(
         request,
-        "public/landing.html",
+        "site/landing.html",
         {
             "page_title": "EduPredict — Student Risk & GPA Analytics",
             "metrics": get_public_portal_metrics(),
@@ -31,7 +31,7 @@ def root_redirect(request):
 
 
 def about_view(request):
-    return render(request, "public/about.html", {"page_title": "About EduPredict", "metrics": get_public_portal_metrics(), "admin_contact": get_public_admin_contact()})
+    return render(request, "site/about.html", {"page_title": "About EduPredict", "metrics": get_public_portal_metrics(), "admin_contact": get_public_admin_contact()})
 
 
 def contact_view(request):
@@ -56,7 +56,7 @@ def contact_view(request):
                 else:
                     messages.success(request, f"Inquiry {ticket_doc['ticket_id']} received. Our admin team will review it shortly.")
                     return redirect("accounts:contact_view")
-    return render(request, "public/contact.html", {"page_title": "Contact & Support", "admin_contact": get_public_admin_contact(), "form_data": form_data})
+    return render(request, "site/contact.html", {"page_title": "Contact & Support", "admin_contact": get_public_admin_contact(), "form_data": form_data})
 
 
 def _get_live_stats():
