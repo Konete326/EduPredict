@@ -10,6 +10,7 @@ from accounts.services import ensure_accounts_indexes_once, generate_unique_stud
 from core.db import courses_col, get_cached, invalidate_cache, semesters_col, student_records_col, users_col
 from panels.admin_audit_services import record_audit_log
 from panels.admin_seed import _format_dt, _safe_int
+from panels.name_utils import build_person_name_maps, resolve_person_name
 
 DEFAULT_PROGRAMS = ("BSCS", "BSSE", "BSIT", "BBA", "BSEE", "MSCS")
 
@@ -95,9 +96,10 @@ def _build_option_lists(semesters_list, teachers_list):
 
 def _build_teachers_context():
     docs = list(users_col().find({"role": "TEACHER"}, {"_id": 0, "password_hash": 0}).sort("created_at", DESCENDING))
-    teachers, rows, cards, active_count = [], [], [], 0
+    name_maps, teachers, rows, cards, active_count = build_person_name_maps(), [], [], [], 0
     for d in docs:
-        uid, name, email, phone = str(d.get("user_id") or ""), str(d.get("full_name") or "Teacher"), str(d.get("email") or ""), str(d.get("phone") or "")
+        uid, email, phone = str(d.get("user_id") or ""), str(d.get("email") or ""), str(d.get("phone") or "")
+        name = resolve_person_name("", uid, d.get("full_name"), name_maps=name_maps, fallback=email.split("@")[0] if email else "Teacher")
         is_active = bool(d.get("is_active", True))
         active_count += int(is_active)
         badge = {"text": "Active" if is_active else "Inactive", "status": "success" if is_active else "danger"}
@@ -143,9 +145,10 @@ def _build_students_context():
     semesters_list, teachers_list, sem_map, _ = _load_academic_maps()
     semester_options, _, _ = _build_option_lists(semesters_list, teachers_list)
     docs = list(users_col().find({"role": "STUDENT"}, {"_id": 0, "password_hash": 0}).sort("created_at", DESCENDING))
-    students, rows, cards, assigned = [], [], [], 0
+    name_maps, students, rows, cards, assigned = build_person_name_maps(), [], [], [], 0
     for d in docs:
-        uid, sid, name, email, phone = str(d.get("user_id") or ""), str(d.get("student_id") or d.get("user_id") or ""), str(d.get("full_name") or "Student"), str(d.get("email") or ""), str(d.get("phone") or "")
+        uid, sid, email, phone = str(d.get("user_id") or ""), str(d.get("student_id") or d.get("user_id") or ""), str(d.get("email") or ""), str(d.get("phone") or "")
+        name = resolve_person_name(sid, uid, d.get("full_name"), name_maps=name_maps)
         sem_id = str(d.get("semester_id") or "")
         sem_label = _semester_label(sem_map.get(sem_id))
         if sem_id and sem_map.get(sem_id): assigned += 1
@@ -253,7 +256,7 @@ def delete_semester_record(semester_id, actor_name="System Admin"):
 def _build_courses_context():
     semesters_list, teachers_list, sem_map, teacher_map = _load_academic_maps()
     semester_options, teacher_options, _ = _build_option_lists(semesters_list, teachers_list)
-    courses, rows, cards, active_count = [], [], [], 0
+    name_maps, courses, rows, cards, active_count = build_person_name_maps(), [], [], [], 0
     for c in courses_col().find({}, {"_id": 0}).sort("course_code", ASCENDING):
         code, title = str(c.get("course_code") or "").strip().upper(), str(c.get("title") or "").strip()
         if not code: continue
@@ -262,7 +265,9 @@ def _build_courses_context():
         active_count += int(st == "ACTIVE")
         sem_label = _semester_label(sem_map.get(sem_id))
         t_doc = teacher_map.get(iid) or {}
-        iname, iemail = str(t_doc.get("full_name") or c.get("instructor") or "Unassigned"), str(t_doc.get("email") or c.get("instructor_email") or "")
+        iemail = str(t_doc.get("email") or c.get("instructor_email") or "").strip().lower()
+        email_name = name_maps.get("by_email", {}).get(iemail, "") if iemail else ""
+        iname = resolve_person_name("", iid, t_doc.get("full_name"), c.get("instructor"), email_name, name_maps=name_maps, fallback="Unassigned")
         badge = {"text": st, "status": "success" if st == "ACTIVE" else "warning"}
         courses.append({"course_code": code, "title": title, "semester_id": sem_id, "semester_label": sem_label, "instructor_id": iid, "instructor_name": iname, "instructor_email": iemail, "status": st})
         attrs = {"data-course-code": code, "data-title": title, "data-semester-id": sem_id, "data-instructor-id": iid, "data-status": st}

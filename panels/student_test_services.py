@@ -7,6 +7,7 @@ from django.conf import settings
 from pymongo import DESCENDING
 from core.cloudinary_services import ALLOWED_IMAGE_EXTS, is_cloudinary_configured, upload_academic_attachment
 from core.db import attendance_records_col, course_tests_col, courses_col, invalidate_cache, notifications_col, predictions_col, semesters_col, student_records_col, users_col
+from panels.name_utils import build_person_name_maps, resolve_person_name
 
 
 def _safe_float(val, default=0.0):
@@ -251,7 +252,7 @@ def submit_student_test(test_id, student_id, user_id, note="", files=None):
         **prev_sub,
         "student_id": sid,
         "user_id": str(user_id or "").strip(),
-        "full_name": str(rec.get("full_name") or u_name or prev_sub.get("full_name") or sid).strip(),
+        "full_name": resolve_person_name(sid, str(user_id or ""), u_name, rec.get("full_name"), prev_sub.get("full_name")),
         "submission_note": clean_note,
         "note": clean_note,
         "files": combined_files,
@@ -338,6 +339,7 @@ def get_student_attendance_context(student_id, user_id, role, course_filter="ALL
         b["pct"] = round((b["present"] / b["total"]) * 100.0, 1) if b["total"] else 0.0
     filtered = [r for r in all_att if cf == "ALL" or str(r.get("course_code") or "").strip().upper() == cf]
     status_map = {"PRESENT": ("Present", "success"), "ABSENT": ("Absent", "danger"), "LEAVE": ("Leave", "warning")}
+    name_maps = build_person_name_maps()
     rows, cards = [], []
     p_cnt, a_cnt, l_cnt = 0, 0, 0
     for r in filtered:
@@ -349,7 +351,7 @@ def get_student_attendance_context(student_id, user_id, role, course_filter="ALL
         code = str(r.get("course_code") or "-").strip().upper()
         c_title = title_map.get(code) or code
         dt = str(r.get("date") or "-")
-        t_name = str(r.get("teacher_name") or "Teacher").strip()
+        t_name = resolve_person_name("", str(r.get("teacher_user_id") or ""), r.get("teacher_name"), name_maps=name_maps, fallback="Teacher")
         badge = {"text": lbl, "status": tone}
         day_tests = tests_by_date.get(dt, [])
         day_alerts = alerts_by_date.get(dt, [])

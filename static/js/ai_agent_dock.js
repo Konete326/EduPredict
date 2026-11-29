@@ -63,7 +63,12 @@
     if (el.nameEl) el.nameEl.textContent = viewAgent.name; if (el.roleEl) el.roleEl.textContent = viewAgent.role;
     if (el.input) el.input.placeholder = agent ? ('Ask ' + agent.name + '...') : 'Select an agent or type a message...';
   }
-  function resetConversation(clearActive) { stopVoiceInput(); if (window.EpDockVoice) window.EpDockVoice.clearStatus(); const el = getEls(); sessionSeq += 1; ephemeralMessages = []; isSending = false; if (el.sendBtn) el.sendBtn.disabled = false; renderEmptyState(el.stream); if (clearActive) { activeAgentId = null; updateAgentVisuals(null); } }
+  function syncActionToggle() {
+    const el = getEls(), hasText = Boolean(el.input && el.input.value.trim().length > 0);
+    if (el.micBtn) { el.micBtn.classList.toggle('hidden', hasText); el.micBtn.classList.toggle('inline-flex', !hasText); }
+    if (el.sendBtn) { el.sendBtn.classList.toggle('hidden', !hasText); el.sendBtn.classList.toggle('inline-flex', hasText); }
+  }
+  function resetConversation(clearActive) { stopVoiceInput(); if (window.EpDockVoice) window.EpDockVoice.clearStatus(); const el = getEls(); sessionSeq += 1; ephemeralMessages = []; isSending = false; if (el.sendBtn) el.sendBtn.disabled = false; renderEmptyState(el.stream); if (clearActive) { activeAgentId = null; updateAgentVisuals(null); } syncActionToggle(); }
   function setDockOpen(open) {
     const el = getEls(); isDockOpen = Boolean(open); toggleFlexPanel(el.dockBar, isDockOpen); syncDockPlacement(el);
     if (el.toggleBtn) el.toggleBtn.setAttribute('aria-expanded', isDockOpen ? 'true' : 'false');
@@ -200,7 +205,7 @@
       fb.appendChild(mk('span', '', 'Live AI busy — offline reply shown.'));
       if (retryPrompt) {
         const rBtn = mk('button', 'shrink-0 font-semibold text-[var(--accent-primary)] hover:underline', 'Retry', { type: 'button', 'data-retry-prompt': 'true' });
-        rBtn.addEventListener('click', () => { const cur = getEls(); if (cur.input) cur.input.value = retryPrompt; handleSendSubmit({ preventDefault: function () {} }); });
+        rBtn.addEventListener('click', () => { const cur = getEls(); if (cur.input) cur.input.value = retryPrompt; syncActionToggle(); handleSendSubmit({ preventDefault: function () {} }); });
         fb.appendChild(rBtn);
       }
       bubble.appendChild(fb);
@@ -226,7 +231,7 @@
     poll.options.forEach((opt) => {
       if (!opt) return;
       const prompt = opt.prompt || opt.label || '', btn = mk('button', 'inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-primary)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-primary)]', opt.label || prompt, { type: 'button', 'data-poll-option': 'true' });
-      btn.addEventListener('click', () => { const cur = getEls(); if (cur.input) cur.input.value = prompt; handleSendSubmit({ preventDefault: function () {} }); });
+      btn.addEventListener('click', () => { const cur = getEls(); if (cur.input) cur.input.value = prompt; syncActionToggle(); handleSendSubmit({ preventDefault: function () {} }); });
       optsWrap.appendChild(btn);
     });
     card.appendChild(optsWrap); row.appendChild(card); pushStreamNode(el.stream, row);
@@ -254,7 +259,7 @@
     const el = getEls(), rawText = el.input ? el.input.value.trim() : '';
     if (!rawText) { if (typeof window.showToast === 'function') window.showToast('Please type a message first.', 'warning'); return; }
     const targetId = resolveAgentId(activeAgentId || 'coach'), reqSeq = sessionSeq, historyPayload = buildHistoryPayload();
-    selectAgent(targetId, true); if (el.input) el.input.value = '';
+    selectAgent(targetId, true); if (el.input) el.input.value = ''; syncActionToggle();
     appendUserBubble(rawText);
     if (typeof fetch !== 'function') return;
     isSending = true; if (el.sendBtn) el.sendBtn.disabled = true;
@@ -283,9 +288,15 @@
   }
   const currentPlaceholder = () => (activeAgentId && AGENTS[activeAgentId] ? ('Ask ' + AGENTS[activeAgentId].name + '...') : 'Select an agent or type a message...');
   function stopVoiceInput() { if (window.EpDockVoice) window.EpDockVoice.stop(); }
+  function submitVoiceTranscript(transcript) {
+    const text = String(transcript || '').trim(); if (!text || isSending) return;
+    const el = getEls(); if (el.input) el.input.value = text; syncActionToggle();
+    if (!activeAgentId) selectAgent('coach', true); else if (!isChatOpen) setChatOpen(true);
+    handleSendSubmit({ preventDefault: function () {} });
+  }
   function bindVoiceInput(el) {
     if (!el.micBtn || !window.EpDockVoice) return;
-    window.EpDockVoice.bind({ micBtn: el.micBtn, input: el.input, statusEl: byId('ep-dock-mic-status'), getPlaceholder: currentPlaceholder });
+    window.EpDockVoice.bind({ micBtn: el.micBtn, input: el.input, statusEl: byId('ep-dock-mic-status'), getPlaceholder: currentPlaceholder, onSpeechComplete: submitVoiceTranscript });
   }
   function restoreActiveSession() {
     try {
@@ -306,6 +317,7 @@
           else if (m.side === 'left') appendAgentBubble(AGENTS[resolveAgentId(m.agentId)], m.text, m.continuePrefix, m.domActions, m.time, true, { engine: m.engine, retryPrompt: m.retryPrompt });
         });
       }
+      syncActionToggle();
     } catch (e) {}
   }
   function bindDockDrag(el) {
@@ -330,9 +342,13 @@
     if (el.closeBtn) el.closeBtn.addEventListener('click', () => { setChatOpen(false); resetConversation(true); clearActiveSession(); });
     if (el.clearBtn) el.clearBtn.addEventListener('click', () => { resetConversation(false); clearActiveSession(); const cur = getEls(); if (cur.input && typeof cur.input.focus === 'function') cur.input.focus(); });
     el.root.querySelectorAll('[data-dock-agent]').forEach((btn) => btn.addEventListener('click', () => selectAgent(btn.getAttribute('data-dock-agent'), false)));
-    if (el.input) el.input.addEventListener('keydown', (e) => { if ((e.isComposing || e.keyCode === 229) && e.key === 'Enter') e.preventDefault(); });
+    if (el.input) {
+      el.input.addEventListener('input', syncActionToggle);
+      el.input.addEventListener('change', syncActionToggle);
+      el.input.addEventListener('keydown', (e) => { if ((e.isComposing || e.keyCode === 229) && e.key === 'Enter') e.preventDefault(); });
+    }
     if (el.form) el.form.addEventListener('submit', handleSendSubmit);
-    restoreActiveSession(); schedulePendingRun();
+    restoreActiveSession(); syncActionToggle(); schedulePendingRun();
   }
   function openAiAgentDock(agentId) { setDockOpen(true); if (agentId) selectAgent(resolveAgentId(agentId), false); else { const el = getEls(); if (el.input && typeof el.input.focus === 'function') el.input.focus(); } }
   const closeAiAgentDock = () => setDockOpen(false);

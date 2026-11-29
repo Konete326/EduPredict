@@ -310,7 +310,7 @@ class StaticFilesAndProductionConfigTests(TestCase):
         self.assertIn("Permissions-Policy", resp)
         pp = resp["Permissions-Policy"]
         self.assertIn("camera=()", pp)
-        self.assertIn("microphone=()", pp)
+        self.assertIn("microphone=(self)", pp)
         self.assertIn("geolocation=()", pp)
 
 

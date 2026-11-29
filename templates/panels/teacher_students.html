@@ -30,18 +30,18 @@
 </section>
 
 <form method="get" action="{% url 'panels:teacher_students' %}" class="flex flex-wrap items-end gap-3 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
-  <div class="min-w-[180px] flex-1">
+  <div class="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[240px]">
     <label for="filter-course" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Course</label>
-    <select id="filter-course" name="course" class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+    <select id="filter-course" name="course" class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
       <option value="ALL">All Courses</option>
       {% for c in filter_options.courses %}
       <option value="{{ c }}" {% if filter_options.course_filter == c %}selected{% endif %}>{{ c }}</option>
       {% endfor %}
     </select>
   </div>
-  <div class="min-w-[200px] flex-1">
+  <div class="w-full sm:w-auto sm:min-w-[180px] sm:max-w-[260px]">
     <label for="filter-semester" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Semester</label>
-    <select id="filter-semester" name="semester" class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+    <select id="filter-semester" name="semester" class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
       <option value="ALL">All Semesters</option>
       {% for sem in filter_options.semesters %}
       <option value="{{ sem.value }}" {% if filter_options.semester_filter == sem.value %}selected{% endif %}>{{ sem.label }}</option>

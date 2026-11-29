@@ -25,9 +25,9 @@
 </section>
 
 <form method="get" action="{% url 'panels:teacher_tests' %}" class="flex flex-wrap items-end gap-3 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
-  <div class="min-w-[220px] flex-1">
+  <div class="w-full sm:w-auto sm:min-w-[220px] sm:max-w-[320px]">
     <label for="tests-course-select" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Filter by Course</label>
-    <select id="tests-course-select" name="course" onchange="this.form.submit()" class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+    <select id="tests-course-select" name="course" onchange="this.form.submit()" class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
       <option value="ALL">All Assigned Courses</option>
       {% for opt in course_options %}
       <option value="{{ opt.value }}" {% if course_filter == opt.value %}selected{% endif %}>{{ opt.label }} ({{ opt.semester_label }})</option>
@@ -105,13 +105,13 @@
         </div>
         <div>
           <label for="tm-field-course" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Course</label>
-          <select id="tm-field-course" name="course_code" required class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+          <select id="tm-field-course" name="course_code" required class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
             {% for opt in course_options %}<option value="{{ opt.value }}">{{ opt.label }}</option>{% empty %}<option value="CS-101">CS-101</option>{% endfor %}
           </select>
         </div>
         <div>
           <label for="tm-field-type" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Test Type</label>
-          <select id="tm-field-type" name="test_type" class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+          <select id="tm-field-type" name="test_type" class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
             <option value="Quiz">Quiz</option><option value="Assignment">Assignment</option><option value="Midterm">Midterm</option><option value="Final">Final Exam</option>
           </select>
         </div>

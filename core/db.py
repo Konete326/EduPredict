@@ -50,7 +50,7 @@ COLLECTIONS = (
     "users", "student_records", "predictions",
     "datasets_log", "notifications", "support_tickets", "courses",
     "classes", "semesters", "password_requests", "attendance_records", "course_tests",
-    "classroom_messages",
+    "classroom_messages", "fee_records", "fee_reminders_log",
 )
 
 
@@ -250,6 +250,14 @@ def classroom_messages_col():
     return get_collection("classroom_messages")
 
 
+def fee_records_col():
+    return get_collection("fee_records")
+
+
+def fee_reminders_log_col():
+    return get_collection("fee_reminders_log")
+
+
 def ensure_indexes():
     try:
         users = users_col()
@@ -268,6 +276,9 @@ def ensure_indexes():
         notifs.create_index([("is_read", ASCENDING)])
         notifs.create_index([("created_at", DESCENDING)])
         courses_col().create_index([("course_code", ASCENDING)], unique=True)
+        fee_col = fee_records_col()
+        fee_col.create_index([("student_id", ASCENDING)])
+        fee_col.create_index([("billing_month", ASCENDING)])
         return True
     except Exception:
         return False

@@ -72,7 +72,7 @@
   <link rel="stylesheet" href="{% static 'css/calendar_modal.css' %}?v=22">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
-  <link rel="stylesheet" href="{% static 'css/global.css' %}?v=17">
+  <link rel="stylesheet" href="{% static 'css/global.css' %}?v=17&r=123">
   {% block extra_head %}{% endblock %}
 </head>
 <body class="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] antialiased">
@@ -185,7 +185,7 @@
 
   {{ theme_prefs|json_script:"ep-theme-prefs-data" }}
   {{ theme_catalog|json_script:"ep-theme-catalog-data" }}
-  <script src="{% static 'js/app.js' %}?v=22"></script>
+  <script src="{% static 'js/app.js' %}?v=22&r=122"></script>
   <script src="{% static 'js/dot_kpi.js' %}?v=17"></script>
   <script src="{% static 'js/charts.js' %}?v=17"></script>
   <script src="{% static 'js/nav.js' %}?v=22&r=119"></script>
@@ -193,8 +193,8 @@
   <script src="{% static 'js/ui_widgets.js' %}?v=17"></script>
   <script src="{% static 'js/academic_widgets.js' %}?v=17"></script>
   <script src="{% static 'js/ai_dock_avatars.js' %}?v=22"></script>
-  <script src="{% static 'js/ai_dock_voice.js' %}?v=22"></script>
-  <script src="{% static 'js/ai_agent_dock.js' %}?v=22"></script>
+  <script src="{% static 'js/ai_dock_voice.js' %}?v=22&r=122"></script>
+  <script src="{% static 'js/ai_agent_dock.js' %}?v=22&r=122"></script>
   <script src="{% static 'js/page_guides.js' %}?v=17"></script>
   <script src="{% static 'js/image_cropper.js' %}?v=17"></script>
   <script src="{% static 'js/directory_ui.js' %}?v=17"></script>

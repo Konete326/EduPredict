@@ -21,7 +21,7 @@
         {% for row in rows %}
         <tr data-page-item{% if row %} data-row-id="{% if row.0.text is not None %}{{ row.0.text }}{% else %}{{ row.0 }}{% endif %}"{% endif %} class="transition-colors hover:bg-[var(--bg-elevated)]">
           {% for cell in row %}
-          <td class="px-3.5 py-2.5 align-middle text-[var(--text-primary)] {% if cell.actions or cell.status or forloop.first %}whitespace-nowrap{% else %}break-words max-w-[14rem]{% endif %}">
+          <td class="px-3.5 py-2.5 align-middle text-[var(--text-primary)] {% if cell.actions is not None or cell.status or forloop.first %}whitespace-nowrap{% else %}break-words max-w-[14rem]{% endif %}">
             {% if cell.status and cell.text is not None %}
             <span class="inline-flex whitespace-nowrap items-center gap-1.5 {% if cell.status == 'warning' or cell.status == 'danger' or cell.status == 'error' %}rounded-[9999px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-0.5 {% endif %}text-xs font-medium text-[var(--text-primary)]">
               <span class="h-1.5 w-1.5 rounded-full {% if cell.status == 'success' %}bg-[var(--status-success)]{% elif cell.status == 'warning' %}bg-[var(--status-warning)]{% elif cell.status == 'danger' or cell.status == 'error' %}bg-[var(--status-danger)]{% else %}bg-[var(--accent-primary)]{% endif %}" aria-hidden="true"></span>
@@ -36,7 +36,8 @@
               {% endif %}
               <span class="truncate font-medium text-[var(--text-primary)]">{{ cell.text }}</span>
             </div>
-            {% elif cell.actions %}
+            {% elif cell.actions is not None %}
+            {% if cell.actions %}
             <div class="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
               {% for act in cell.actions %}
               {% if act.type == 'view_modal' %}
@@ -52,6 +53,9 @@
               {% endif %}
               {% endfor %}
             </div>
+            {% else %}
+            <span class="text-xs text-[var(--text-muted)]">-</span>
+            {% endif %}
             {% else %}
             {{ cell }}
             {% endif %}
@@ -98,10 +102,11 @@
           {% else %}{{ cell }}{% endif %}
         </div>
       </div>
-      {% elif cell.actions %}
+      {% elif cell.actions is not None %}
       <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 pt-2 pb-2.5">
         <span class="text-xs font-medium text-[var(--text-muted)]">Actions</span>
         <div class="flex flex-wrap items-center justify-end gap-1.5">
+          {% if cell.actions %}
           {% for act in cell.actions %}
           {% if act.type == 'view_modal' %}
           <button type="button" onclick="window.openViewDetailsModal(JSON.parse(this.getAttribute('data-view-payload') || '{}'))"{% if act.payload_json %} data-view-payload="{{ act.payload_json }}"{% endif %}{% if act.title %} title="{{ act.title }}"{% endif %}{% if act.attrs %}{% for k, v in act.attrs.items %} {{ k }}="{{ v }}"{% endfor %}{% endif %} class="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
@@ -115,6 +120,9 @@
           </button>
           {% endif %}
           {% endfor %}
+          {% else %}
+          <span class="text-xs text-[var(--text-muted)]">-</span>
+          {% endif %}
         </div>
       </div>
       {% else %}

@@ -13,12 +13,16 @@ from panels.chat_receipt_services import (
 )
 from panels.chat_services import (
     _build_reply_snapshot,
+    _can_delete_for_everyone,
+    _can_edit_message,
+    _dedupe_uploads,
     _format_created_at,
     _format_poll,
     _load_sender_profiles,
     _norm,
     _parse_iso_dt,
     _sem_map,
+    format_sender_display_name,
 )
 
 STAFF_ROLES = ("ADMIN", "TEACHER", "ANALYST")
@@ -84,6 +88,7 @@ def list_staff_messages(channel_id, session_user, since_iso=""):
     if not _has_staff_access(cid, session_user):
         return [], "Staff access is required for this channel."
     uid = _norm((session_user or {}).get("user_id"))
+    role = _norm((session_user or {}).get("role") or "TEACHER").upper()
     query = {"group_id": cid}
     since_dt = _parse_iso_dt(since_iso)
     if since_dt is not None:
@@ -101,16 +106,28 @@ def list_staff_messages(channel_id, session_user, since_iso=""):
         if uid and uid in [str(x) for x in (d.get("deleted_for") or [])]:
             continue
         sender_uid = _norm(d.get("sender_user_id"))
+        sender_role_doc = _norm(d.get("sender_role") or "TEACHER").upper()
         is_mine, deleted_all = bool(uid and sender_uid == uid), bool(d.get("deleted_for_all"))
-        profile = profiles.get(sender_uid) or {"user_id": sender_uid, "student_id": "", "full_name": _norm(d.get("sender_name") or "Staff"), "role": _norm(d.get("sender_role") or "TEACHER").upper(), "email": _norm(d.get("sender_email")), "semester_label": "-"}
+        profile = profiles.get(sender_uid) or {
+            "user_id": sender_uid,
+            "student_id": "",
+            "full_name": _norm(d.get("sender_name") or "Staff"),
+            "display_name": format_sender_display_name(_norm(d.get("sender_name") or "Staff"), sender_role_doc),
+            "role": sender_role_doc,
+            "email": _norm(d.get("sender_email")),
+            "semester_label": "-",
+        }
         created_iso, created_str = _format_created_at(d.get("created_at"))
         updated_iso, _ = _format_created_at(d.get("updated_at") or d.get("created_at"))
         images_list = [] if deleted_all else normalize_media_list(d.get("images"), d.get("image_url"), is_image=True)
         files_list = [] if deleted_all else normalize_media_list(d.get("files"), d.get("file_url"), d.get("file_name"), d.get("file_size"), is_image=False)
         tick_state, read_receipts = build_message_receipts(d, members, profiles, "ADMIN")
+        msg_type = "DELETED" if deleted_all else _norm(d.get("msg_type") or "TEXT").upper()
+        can_del_all, _ = _can_delete_for_everyone(uid, role, d) if uid and not deleted_all else (False, None)
+        can_edit, _ = _can_edit_message(uid, role, d) if uid and not deleted_all else (False, None)
         out.append({
             "msg_id": _norm(d.get("msg_id")), "group_id": cid,
-            "msg_type": "DELETED" if deleted_all else _norm(d.get("msg_type") or "TEXT").upper(),
+            "msg_type": msg_type,
             "text": ("You deleted this message" if is_mine else "This message was deleted") if deleted_all else _norm(d.get("text")),
             "image_url": images_list[0]["url"] if images_list else "",
             "file_url": files_list[0]["url"] if files_list else "",
@@ -119,10 +136,14 @@ def list_staff_messages(channel_id, session_user, since_iso=""):
             "images": images_list, "files": files_list,
             "audio_url": "" if deleted_all else _norm(d.get("audio_url")),
             "poll": None if deleted_all else _format_poll(d.get("poll"), uid),
-            "assignment": None, "reply_to": None if deleted_all else d.get("reply_to"),
+            "assignment": None, "fee_reminder": None,
+            "reply_to": None if deleted_all else d.get("reply_to"),
             "tick_state": tick_state, "read_receipts": read_receipts,
             "edited": bool(d.get("edited")) and not deleted_all, "deleted_for_all": deleted_all,
-            "is_mine": is_mine, "sender_profile": profile,
+            "is_mine": is_mine,
+            "can_delete_all": can_del_all,
+            "can_edit": can_edit,
+            "sender_profile": profile,
             "created_at_iso": created_iso, "updated_at_iso": updated_iso, "created_at_str": created_str,
         })
     return out, None
@@ -136,8 +157,8 @@ def send_staff_message(channel_id, session_user, text="", image_file=None, doc_f
     clean_opts = [_norm(o) for o in (poll_options or []) if _norm(o)]
     if clean_q and len(clean_opts) < 2:
         return None, "Polls require a question and at least 2 options."
-    all_images = [f for f in (list(image_files or []) + ([image_file] if image_file else [])) if f]
-    all_docs = [f for f in (list(doc_files or []) + ([doc_file] if doc_file else [])) if f]
+    all_images = _dedupe_uploads(list(image_files or []) + ([image_file] if image_file else []))
+    all_docs = _dedupe_uploads(list(doc_files or []) + ([doc_file] if doc_file else []))
     if len(all_images) > 5 or len(all_docs) > 5:
         return None, "You can upload a maximum of 5 items per message."
     for img_f in all_images:
@@ -174,10 +195,13 @@ def send_staff_message(channel_id, session_user, text="", image_file=None, doc_f
     msg_type = "POLL" if clean_q else ("IMAGE" if images else ("FILE" if files else ("AUDIO" if audio_url else "TEXT")))
     now, user = datetime.now(timezone.utc), (session_user if isinstance(session_user, dict) else {})
     sender_uid = _norm(user.get("user_id"))
+    sender_role = _norm(user.get("role") or "TEACHER").upper()
+    sender_full_name = _norm(user.get("full_name") or "Staff")
+    stored_sender_name = "Admin" if sender_role == "ADMIN" else ("Analyst" if sender_role == "ANALYST" else sender_full_name)
     doc = {
         "msg_id": f"SMSG-{uuid.uuid4().hex[:10].upper()}", "group_id": cid, "course_code": "", "channel_scope": "STAFF",
         "sender_user_id": sender_uid, "sender_student_id": "",
-        "sender_name": _norm(user.get("full_name") or "Staff"), "sender_role": _norm(user.get("role") or "TEACHER").upper(),
+        "sender_name": stored_sender_name, "sender_role": sender_role,
         "sender_email": _norm(user.get("email")), "msg_type": msg_type, "text": clean_text,
         "image_url": images[0]["url"] if images else "", "file_url": files[0]["url"] if files else "",
         "file_name": files[0]["name"] if files else "", "file_size": files[0]["size"] if files else 0,
@@ -198,11 +222,13 @@ def edit_staff_message(msg_id, new_text, session_user):
         return False, "Message ID and updated text are required."
     col = classroom_messages_col()
     doc = col.find_one({"msg_id": mid, "group_id": {"$in": list(STAFF_CHANNEL_IDS)}}, {"_id": 0})
-    if not doc or doc.get("deleted_for_all"):
+    if not doc:
         return False, "Message not found or deleted."
     uid = _norm((session_user or {}).get("user_id"))
-    if not uid or _norm(doc.get("sender_user_id")) != uid:
-        return False, "You can only edit your own messages."
+    role = _norm((session_user or {}).get("role") or "TEACHER").upper()
+    ok, err = _can_edit_message(uid, role, doc)
+    if not ok:
+        return False, err
     col.update_one({"msg_id": mid}, {"$set": {"text": clean_text, "edited": True, "updated_at": datetime.now(timezone.utc)}})
     invalidate_cache("staff_chat:")
     return True, None
@@ -219,8 +245,9 @@ def delete_staff_message(msg_id, scope, session_user):
     uid, role = _norm((session_user or {}).get("user_id")), _norm((session_user or {}).get("role")).upper()
     now = datetime.now(timezone.utc)
     if clean_scope == "everyone":
-        if _norm(doc.get("sender_user_id")) != uid and role != "ADMIN":
-            return False, "Only the sender or an admin can delete for everyone."
+        ok, err = _can_delete_for_everyone(uid, role, doc)
+        if not ok:
+            return False, err
         col.update_one({"msg_id": mid}, {"$set": {"deleted_for_all": True, "text": "", "image_url": "", "file_url": "", "file_name": "", "file_size": 0, "images": [], "files": [], "audio_url": "", "reply_to": None, "poll": None, "updated_at": now}})
     else:
         if not uid:

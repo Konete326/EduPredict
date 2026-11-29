@@ -68,11 +68,18 @@
   }
   function createFieldNode(field) {
     if (field.type === 'hidden') return mk('input', '', undefined, { type: 'hidden', name: field.name || '', value: field.value !== undefined ? field.value : '', hidden: 'true' });
-    const wrapper = mk('div', 'space-y-1.5'), fieldId = 'modal-field-' + (field.name || Math.random().toString(36).slice(2, 8));
+    const wrapper = mk('div', 'space-y-1.5', undefined, field.name ? { 'data-field-wrapper': field.name } : undefined), fieldId = 'modal-field-' + (field.name || Math.random().toString(36).slice(2, 8));
     const label = mk('label', 'block text-sm font-medium text-[var(--text-secondary)]', field.label || field.name || 'Field', { for: fieldId });
-    if (field.type === 'searchable_select') { wrapper.append(label, createSearchableSelect(field, fieldId)); return wrapper; }
+    if (field.type === 'searchable_select') {
+      const ss = createSearchableSelect(field, fieldId);
+      if (typeof field.onChange === 'function') { const hid = ss.querySelector('[data-ss-value]'); if (hid) hid.addEventListener('change', (ev) => field.onChange(hid.value, ev, hid)); }
+      wrapper.append(label, ss);
+      if (field.helperText !== undefined && field.helperText !== null) wrapper.appendChild(mk('p', 'text-[11px] text-[var(--text-muted)]', field.helperText, { 'data-field-helper': field.name || '' }));
+      return wrapper;
+    }
     const tag = field.type === 'textarea' ? 'textarea' : (field.type === 'select' ? 'select' : 'input'), el = mk(tag, FIELD_CLS, undefined, { id: fieldId });
     if (tag === 'input') el.type = field.type || 'text';
+    if (tag === 'input' && el.type === 'file') el.className = FIELD_CLS + ' file:mr-3 file:rounded-md file:border-0 file:bg-[var(--accent-soft)] file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-[var(--accent-primary)] cursor-pointer';
     if (tag === 'textarea') el.rows = field.rows || 3;
     if (tag === 'select') {
       (field.options || []).forEach((opt) => {
@@ -81,10 +88,11 @@
         if (field.value !== undefined && String(optEl.value) === String(field.value)) optEl.selected = true;
         el.appendChild(optEl);
       });
-    } else if (field.value !== undefined) el.value = field.value;
-    ['name', 'placeholder', 'min', 'max', 'step'].forEach((k) => { if (field[k] !== undefined) el[k] = field[k]; });
+    } else if (field.value !== undefined && el.type !== 'file') el.value = field.value;
+    ['name', 'placeholder', 'min', 'max', 'step', 'accept'].forEach((k) => { if (field[k] !== undefined) el[k] = field[k]; });
     if (field.required) el.required = true;
     if (field.readonly) el.readOnly = true;
+    if (typeof field.onChange === 'function') el.addEventListener('change', (ev) => field.onChange(el.value, ev, el));
     if (tag === 'input' && el.type === 'password') {
       el.classList.add('pr-9');
       const box = mk('div', 'relative'), toggleBtn = mk('button', 'absolute inset-y-0 right-0 flex items-center px-3 text-[var(--text-muted)] hover:text-[var(--text-primary)]', undefined, { type: 'button', 'data-password-toggle': 'true', 'aria-label': 'Show or hide password' });
@@ -92,6 +100,7 @@
       box.append(el, toggleBtn);
       wrapper.append(label, box);
     } else wrapper.append(label, el);
+    if (field.helperText !== undefined && field.helperText !== null) wrapper.appendChild(mk('p', 'text-[11px] text-[var(--text-muted)]', field.helperText, { 'data-field-helper': field.name || '' }));
     return wrapper;
   }
   function setupModalShell(title, isBento, headerBadge) {
@@ -108,8 +117,9 @@
   function openFormModal(options) {
     const opts = options || {}, visibleFields = Array.isArray(opts.fields) ? opts.fields.filter((f) => f && f.type !== 'hidden') : [], isBento = visibleFields.length >= 5;
     const ctx = setupModalShell(opts.title || 'Form', isBento, opts.headerBadge || ''); if (!ctx) return;
-    const actionUrl = opts.actionUrl || '';
+    const actionUrl = opts.actionUrl || '', hasFile = Array.isArray(opts.fields) && opts.fields.some((f) => f && f.type === 'file');
     ctx.formEl.setAttribute('action', actionUrl); ctx.formEl.setAttribute('method', opts.method || 'post');
+    ctx.formEl.setAttribute('enctype', opts.enctype || (hasFile ? 'multipart/form-data' : 'application/x-www-form-urlencoded'));
     if (ctx.submitBtn) { ctx.submitBtn.classList.remove('hidden'); ctx.submitBtn.textContent = opts.submitText || 'Save'; }
     if (ctx.cancelBtn) ctx.cancelBtn.textContent = opts.cancelText || 'Cancel';
     if (Array.isArray(opts.fields)) {

@@ -5,6 +5,7 @@ from django.conf import settings
 from analytics.ml_engine import run_prediction_pipeline
 from core.cloudinary_services import is_cloudinary_configured, upload_academic_attachment
 from core.db import attendance_records_col, classroom_messages_col, course_tests_col, courses_col, get_cached, invalidate_cache, semesters_col, student_records_col, users_col
+from panels.name_utils import build_person_name_maps, resolve_person_name
 from panels.teacher_services import _action, _alert_attrs, _is_admin, _load_joined_students, _safe_float, _scope_key, _semester_label, _student_attrs, _view_action, provision_student_accounts
 
 
@@ -72,7 +73,8 @@ def get_teacher_students_context(teacher_user=None, course_filter="ALL", semeste
             _view_action(f"Prediction: {s['full_name']}", {"title": s["full_name"], "subtitle": f"{s['student_id']} · {s['course_code']}", "badge": f"{risk} RISK", "items": [{"label": "Semester", "value": s.get("semester_label") or "-"}, {"label": "Attendance", "value": f"{s['attendance_pct']:.1f}%"}, {"label": "Marks", "value": f"{s['internal_marks']:.1f}"}, {"label": "Assignment Score", "value": f"{s['assignment_score']:.1f}"}, {"label": "Study Hours / Wk", "value": f"{s['lms_hours_weekly']:.1f}"}, {"label": "Prev GPA", "value": f"{s['previous_gpa']:.2f}"}, {"label": "Expected GPA", "value": gpa_str}, {"label": "Risk %", "value": f"{risk} ({prob_pct:.1f}%)"}, {"label": "Advice", "value": s.get("recommendation") or "Update marks and attendance to generate tailored ML advice."}]}),
             _action("Message", "fa-solid fa-envelope", "openSendMessageModal(this)", f"Message {s['full_name']}", _alert_attrs(s), variant="primary"),
         ]
-        rows.append([f"{s['full_name']} ({s['student_id']})", s["course_code"], r_badge, {"actions": actions}])
+        label_txt = f"{s['full_name']} ({s['student_id']})" if s["full_name"].lower() != s["student_id"].lower() else s["student_id"]
+        rows.append([label_txt, s["course_code"], r_badge, {"actions": actions}])
         cards.append({"id": s["student_id"], "title": s["full_name"], "subtitle": f"{s['student_id']} · {s.get('semester_label') or '-'}", "badge": r_badge, "meta": [{"label": "Course", "value": s["course_code"]}, {"label": "Attendance", "value": f"{s['attendance_pct']:.1f}%"}, {"label": "Marks", "value": f"{s['internal_marks']:.1f}"}, {"label": "Pred GPA", "value": gpa_str}], "actions": actions})
     total, gpa_vals = len(filtered), [s["predicted_gpa"] for s in filtered if s.get("predicted_gpa") is not None]
     return {"students": filtered, "student_headers": ["Student", "Course", "Risk", "Actions"], "student_rows": rows, "student_cards": cards, "filter_options": {"courses": course_opts, "semesters": [{"value": k, "label": v} for k, v in sorted(sem_opts_map.items(), key=lambda x: x[1])], "course_filter": cf, "semester_filter": sf}, "kpis": {"total_students": total, "high_risk_count": high_cnt, "medium_risk_count": med_cnt, "avg_attendance": round(sum(s["attendance_pct"] for s in filtered) / total, 1) if total else 0.0, "avg_marks": round(sum(s["internal_marks"] for s in filtered) / total, 1) if total else 0.0, "avg_pred_gpa": round(sum(gpa_vals) / len(gpa_vals), 2) if gpa_vals else 0.0}}
@@ -114,27 +116,27 @@ def _extract_bulk_items(post_data):
 def save_student_marks_and_attendance(post_data, teacher_user=None):
     items = _extract_bulk_items(post_data)
     sem_map = {str(s.get("semester_id") or "").strip(): s for s in semesters_col().find({}, {"_id": 0}) if s.get("semester_id")}
-    saved, now = 0, datetime.now(timezone.utc)
+    name_maps, saved, now = build_person_name_maps(), 0, datetime.now(timezone.utc)
     for item in items:
         raw_sid = str(item.get("student_id") or "").strip()
         if len(raw_sid) < 2: continue
         existing = student_records_col().find_one({"student_id": raw_sid}, {"_id": 0}) or student_records_col().find_one({"student_id": raw_sid.upper()}, {"_id": 0}) or {}
-        u_doc = users_col().find_one({"student_id": raw_sid}, {"_id": 0, "full_name": 1, "semester_id": 1, "batch": 1}) or {}
+        u_doc = users_col().find_one({"student_id": raw_sid}, {"_id": 0, "user_id": 1, "full_name": 1, "semester_id": 1, "batch": 1}) or {}
         sid = str(existing.get("student_id") or raw_sid).strip()
         course_code = str(item.get("course_code") or existing.get("course_code") or "CS-101").strip().upper()
         c_doc = courses_col().find_one({"course_code": course_code}, {"_id": 0, "semester_id": 1}) or {}
         sem_id = str(item.get("semester_id") or existing.get("semester_id") or u_doc.get("semester_id") or c_doc.get("semester_id") or "").strip()
         sem_label = _semester_label(sem_map.get(sem_id)) if sem_id in sem_map else str(item.get("semester_label") or existing.get("semester_label") or "-")
-        full_name = str(item.get("full_name") or item.get("name") or existing.get("full_name") or u_doc.get("full_name") or f"Student {sid}").strip()
+        full_name = resolve_person_name(sid, str(u_doc.get("user_id") or ""), item.get("full_name"), item.get("name"), u_doc.get("full_name"), existing.get("full_name"), name_maps=name_maps)
         try:
             att = max(0.0, min(100.0, float(item.get("attendance_pct") if item.get("attendance_pct") not in (None, "") else (item.get("attendance") or existing.get("attendance_pct") or 0.0))))
             marks = max(0.0, min(100.0, float(item.get("internal_marks") if item.get("internal_marks") not in (None, "") else (item.get("marks") or existing.get("internal_marks") or 0.0))))
-            assign = max(0.0, min(100.0, float(item.get("assignment_score") if item.get("assignment_score") not in (None, "") else (existing.get("assignment_score") or marks))))
-            lms = max(0.0, min(168.0, float(item.get("lms_hours_weekly") if item.get("lms_hours_weekly") not in (None, "") else (existing.get("lms_hours_weekly") or 0.0))))
-            gpa = max(0.0, min(4.0, float(item.get("previous_gpa") if item.get("previous_gpa") not in (None, "") else (existing.get("previous_gpa") or 0.0))))
+            assign = max(0.0, min(100.0, float(item.get("assignment_score") if item.get("assignment_score") not in (None, "") else (existing.get("assignment_score") if existing.get("assignment_score") not in (None, "") else marks))))
+            lms = max(0.0, min(168.0, float(item.get("lms_hours_weekly") if item.get("lms_hours_weekly") not in (None, "") else (existing.get("lms_hours_weekly") if existing.get("lms_hours_weekly") not in (None, "") else 8.0))))
+            gpa = max(0.0, min(4.0, float(item.get("previous_gpa") if item.get("previous_gpa") not in (None, "") else (existing.get("previous_gpa") if existing.get("previous_gpa") not in (None, "") else 3.0))))
         except (TypeError, ValueError):
             return 0, f"Invalid numeric marks or attendance for student {sid}."
-        doc = {"student_id": sid, "full_name": full_name, "batch": str(item.get("batch") or existing.get("batch") or u_doc.get("batch") or "2026-A").strip(), "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": round(att, 2), "attendance_rate": round(att, 2), "internal_marks": round(marks, 2), "marks": round(marks, 2), "final_score": round(marks, 2), "assignment_score": round(assign, 2), "lms_hours_weekly": round(lms, 2), "previous_gpa": round(gpa, 2), "gpa": round(gpa, 2), "updated_at": now}
+        doc = {"student_id": sid, "user_id": str(u_doc.get("user_id") or existing.get("user_id") or "").strip(), "full_name": full_name, "batch": str(item.get("batch") or existing.get("batch") or u_doc.get("batch") or "2026-A").strip(), "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": round(att, 2), "attendance_rate": round(att, 2), "internal_marks": round(marks, 2), "marks": round(marks, 2), "final_score": round(marks, 2), "assignment_score": round(assign, 2), "lms_hours_weekly": round(lms, 2), "previous_gpa": round(gpa, 2), "gpa": round(gpa, 2), "updated_at": now}
         if isinstance(teacher_user, dict) and str(teacher_user.get("role") or "").upper() != "ADMIN":
             doc["teacher_user_id"] = str(teacher_user.get("user_id") or "").strip()
             doc["teacher_name"] = str(teacher_user.get("full_name") or "Teacher").strip()
@@ -283,7 +285,7 @@ def create_course_test(post_data, teacher_user=None, attachment=None):
     if att_err: return None, att_err
     doc = {**data, "test_id": f"TST-{uuid.uuid4().hex[:6].upper()}", "semester_id": str(c_doc.get("semester_id") or "").strip(), "test_date": t_date, "due_date": data["due_date"] or t_date, "attachment_url": att_url, "attachment_name": att_name, "submissions": {}, "teacher_user_id": str((teacher_user or {}).get("user_id") or "").strip(), "teacher_name": str((teacher_user or {}).get("full_name") or "Teacher").strip(), "created_at": now, "updated_at": now}
     course_tests_col().insert_one(doc)
-    classroom_messages_col().insert_one({"msg_id": f"MSG-{uuid.uuid4().hex[:8].upper()}", "group_id": data["course_code"], "course_code": data["course_code"], "msg_type": "ASSIGNMENT", "text": f"New {doc['test_type']}: {doc['title']} (Due: {doc['due_date']}, Max Marks: {doc['max_marks']:g})", "sender_user_id": doc["teacher_user_id"], "sender_name": doc["teacher_name"], "sender_role": str((teacher_user or {}).get("role") or "TEACHER").strip().upper(), "test_id": doc["test_id"], "assignment_title": doc["title"], "assignment_type": doc["test_type"], "due_date": doc["due_date"], "max_marks": doc["max_marks"], "attachment_url": att_url, "attachment_name": att_name, "deleted_for": [], "deleted_for_all": False, "edited": False, "created_at": now, "updated_at": now})
+    classroom_messages_col().insert_one({"msg_id": f"MSG-{uuid.uuid4().hex[:8].upper()}", "group_id": data["course_code"], "course_code": data["course_code"], "msg_type": "ASSIGNMENT", "text": f"New {doc['test_type']}: {doc['title']} (Due: {doc['due_date']}, Max Marks: {doc['max_marks']:g})", "sender_user_id": doc["teacher_user_id"], "sender_name": doc["teacher_name"], "sender_role": str((teacher_user or {}).get("role") or "TEACHER").strip().upper(), "test_id": doc["test_id"], "assignment_title": doc["title"], "assignment_type": doc["test_type"], "due_date": doc["due_date"], "max_marks": doc["max_marks"], "assignment": {"test_id": doc["test_id"], "title": doc["title"], "test_type": doc["test_type"], "due_date": doc["due_date"], "max_marks": doc["max_marks"]}, "attachment_url": att_url, "attachment_name": att_name, "deleted_for": [], "deleted_for_all": False, "edited": False, "created_at": now, "updated_at": now})
     invalidate_cache()
     return doc, None
 
@@ -374,7 +376,7 @@ def grade_test_submissions(post_data, teacher_user=None):
         elif sids:
             marks_l = post_data.getlist("obtained_marks") if hasattr(post_data, "getlist") else []
             scores = [{"student_id": sid, "obtained_marks": post_data.get(f"marks_{sid}") if post_data.get(f"marks_{sid}") not in (None, "") else (marks_l[i] if i < len(marks_l) else ""), "remarks": post_data.get(f"remarks_{sid}") or "", "submission_status": post_data.get(f"status_{sid}") or ""} for i, sid in enumerate(sids)]
-    subs, now, graded_sids, rec_col = dict(test_doc.get("submissions") or {}), datetime.now(timezone.utc), set(), student_records_col()
+    subs, now, graded_sids, rec_col, name_maps = dict(test_doc.get("submissions") or {}), datetime.now(timezone.utc), set(), student_records_col(), build_person_name_maps()
     for item in scores:
         sid, raw_m = str(item.get("student_id") or "").strip(), item.get("obtained_marks")
         if not sid or raw_m in (None, ""): continue
@@ -383,7 +385,8 @@ def grade_test_submissions(post_data, teacher_user=None):
         if val < 0 or val > max_marks: return 0, f"Marks for {sid} must be between 0 and {max_marks:g}."
         pct, rec = round((val / max_marks) * 100.0, 2), rec_col.find_one({"student_id": sid}, {"_id": 0, "full_name": 1}) or {}
         prev_sub = subs.get(sid) if isinstance(subs.get(sid), dict) else {}
-        subs[sid] = {**prev_sub, "student_id": sid, "full_name": str(rec.get("full_name") or prev_sub.get("full_name") or sid), "obtained_marks": round(val, 2), "percentage": pct, "remarks": str(item.get("remarks") or "").strip(), "submission_status": str(item.get("submission_status") or "GRADED").strip().upper(), "graded_at": now.isoformat()}
+        real_name = resolve_person_name(sid, "", prev_sub.get("full_name"), rec.get("full_name"), name_maps=name_maps)
+        subs[sid] = {**prev_sub, "student_id": sid, "full_name": real_name, "obtained_marks": round(val, 2), "percentage": pct, "remarks": str(item.get("remarks") or "").strip(), "submission_status": str(item.get("submission_status") or "GRADED").strip().upper(), "graded_at": now.isoformat()}
         graded_sids.add(sid)
     if not graded_sids: return 0, "Please enter marks for at least one student."
     t_col.update_one({"test_id": tid}, {"$set": {"submissions": subs, "updated_at": now}})

@@ -5,6 +5,7 @@ from pymongo import DESCENDING
 from analytics.data_pipeline import REQUIRED_COLUMNS
 from analytics.ml_engine import _resolve_runtime_settings, run_prediction_pipeline
 from core.db import courses_col, datasets_log_col, get_cached, invalidate_cache, notifications_col, predictions_col, semesters_col, student_records_col, support_tickets_col, users_col
+from panels.name_utils import build_person_name_maps, is_placeholder_name, resolve_person_name
 
 
 def _safe_float(val, default=0.0):
@@ -62,11 +63,12 @@ def _student_default_password(sid, full_name, bdate="", batch=""):
 
 def get_teacher_credentials_export_rows(teacher_user_id, teacher_email, role="TEACHER", full_name=""):
     scope = {"user_id": teacher_user_id, "email": teacher_email, "role": role, "full_name": full_name}
-    rows = []
+    name_maps, rows = build_person_name_maps(), []
     for rec in student_records_col().find(_teacher_student_query(scope), {"_id": 0, "student_id": 1, "full_name": 1, "course_code": 1, "birth_date": 1, "batch": 1}).sort("student_id", 1):
         sid = str(rec.get("student_id") or "").strip()
         if not sid: continue
-        name, bdate = str(rec.get("full_name") or sid).strip(), str(rec.get("birth_date") or "").strip()
+        name = resolve_person_name(sid, "", rec.get("full_name"), name_maps=name_maps)
+        bdate = str(rec.get("birth_date") or "").strip()
         _, default_pw = _student_default_password(sid, name, bdate, rec.get("batch") or "")
         rows.append({"student_id": sid, "full_name": name, "course_code": str(rec.get("course_code") or "").strip().upper(), "birth_date": bdate, "login_username": sid, "default_password": default_pw})
     return rows
@@ -112,7 +114,7 @@ def _load_joined_students(teacher_user=None):
         sid, sem_id = str(u.get("student_id") or u.get("user_id") or "").strip(), str(u.get("semester_id") or "").strip()
         if sid and (is_adm or (sem_id and sem_id in assigned_sem_ids)): user_map[sid] = u
     default_course = sorted(assigned_codes)[0] if assigned_codes else "CS-101"
-    joined = []
+    name_maps, joined = build_person_name_maps(), []
     for sid in sorted(set(rec_map.keys()) | set(user_map.keys())):
         rec, u, pred = rec_map.get(sid) or {}, user_map.get(sid) or {}, pred_map.get(sid) or {}
         sem_id = str(rec.get("semester_id") or u.get("semester_id") or "").strip()
@@ -121,12 +123,13 @@ def _load_joined_students(teacher_user=None):
         att, marks = round(_safe_float(rec.get("attendance_pct"), 0.0), 1), round(_safe_float(rec.get("internal_marks"), 0.0), 1)
         raw_gpa, raw_prob = pred.get("predicted_gpa"), pred.get("risk_probability") if pred.get("risk_probability") is not None else pred.get("dropout_risk_score")
         risk = str(pred.get("risk_level") or "LOW").strip().upper()
-        joined.append({"student_id": sid, "full_name": str(rec.get("full_name") or u.get("full_name") or sid), "birth_date": str(rec.get("birth_date") or u.get("birth_date") or "").strip(), "batch": str(rec.get("batch") or u.get("batch") or "2026-A"), "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": att, "internal_marks": marks, "assignment_score": round(_safe_float(rec.get("assignment_score"), 0.0), 1), "lms_hours_weekly": round(_safe_float(rec.get("lms_hours_weekly"), 0.0), 1), "previous_gpa": round(_safe_float(rec.get("previous_gpa"), 0.0), 2), "predicted_gpa": round(_safe_float(raw_gpa), 2) if raw_gpa is not None else None, "risk_level": risk, "risk_probability": round(_safe_float(raw_prob, 0.0), 4), "recommendation": str(pred.get("recommendation") or "").strip(), "badge": classify_performance_badge(att, marks, risk)})
+        real_name = resolve_person_name(sid, str(u.get("user_id") or ""), u.get("full_name"), rec.get("full_name"), rec.get("student_name"), name_maps=name_maps)
+        joined.append({"student_id": sid, "user_id": str(u.get("user_id") or rec.get("user_id") or "").strip(), "full_name": real_name, "birth_date": str(rec.get("birth_date") or u.get("birth_date") or "").strip(), "batch": str(rec.get("batch") or u.get("batch") or "2026-A"), "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": att, "internal_marks": marks, "assignment_score": round(_safe_float(rec.get("assignment_score"), 0.0), 1), "lms_hours_weekly": round(_safe_float(rec.get("lms_hours_weekly"), 0.0), 1), "previous_gpa": round(_safe_float(rec.get("previous_gpa"), 0.0), 2), "predicted_gpa": round(_safe_float(raw_gpa), 2) if raw_gpa is not None else None, "risk_level": risk, "risk_probability": round(_safe_float(raw_prob, 0.0), 4), "recommendation": str(pred.get("recommendation") or "").strip(), "badge": classify_performance_badge(att, marks, risk)})
     return joined
 
 
 def _student_attrs(s):
-    return {"data-student-id": s["student_id"], "data-full-name": s["full_name"], "data-birth-date": s.get("birth_date") or "", "data-batch": s["batch"], "data-course-code": s["course_code"], "data-attendance-pct": f"{s['attendance_pct']:.1f}", "data-internal-marks": f"{s['internal_marks']:.1f}", "data-assignment-score": f"{s['assignment_score']:.1f}", "data-lms-hours-weekly": f"{s['lms_hours_weekly']:.1f}", "data-previous-gpa": f"{s['previous_gpa']:.2f}"}
+    return {"data-student-id": s["student_id"], "data-user-id": s.get("user_id") or "", "data-full-name": s["full_name"], "data-birth-date": s.get("birth_date") or "", "data-batch": s["batch"], "data-course-code": s["course_code"], "data-semester-id": s.get("semester_id") or "", "data-semester-label": s.get("semester_label") or "-", "data-attendance-pct": f"{s['attendance_pct']:.1f}", "data-internal-marks": f"{s['internal_marks']:.1f}", "data-assignment-score": f"{s['assignment_score']:.1f}", "data-lms-hours-weekly": f"{s['lms_hours_weekly']:.1f}", "data-previous-gpa": f"{s['previous_gpa']:.2f}"}
 
 
 def _alert_attrs(s):
@@ -140,16 +143,17 @@ def _delete_attrs(s):
 def provision_student_accounts(rows, teacher_user=None):
     t_uid = str((teacher_user or {}).get("user_id") or "").strip()
     t_name = str((teacher_user or {}).get("full_name") or "Teacher").strip() or "Teacher"
-    now, col, creds = datetime.now(timezone.utc), users_col(), []
+    now, col, creds, name_maps = datetime.now(timezone.utc), users_col(), [], build_person_name_maps()
     for row in rows or []:
-        sid, full_name, bdate = str(row.get("student_id") or "").strip(), str(row.get("full_name") or "").strip(), str(row.get("birth_date") or "").strip()
-        if not (sid and full_name):
+        sid, raw_name, bdate = str(row.get("student_id") or "").strip(), str(row.get("full_name") or "").strip(), str(row.get("birth_date") or "").strip()
+        if not (sid and raw_name):
             continue
         batch_val = str(row.get("batch") or "2026-A").strip() or "2026-A"
-        first_name_lower, raw_pw = _student_default_password(sid, full_name, bdate, batch_val)
         default_email = f"{re.sub(r'[^a-z0-9._-]', '', sid.lower())}@student.edupredict.edu"
-        existing = col.find_one({"student_id": sid}, {"_id": 0, "email": 1, "user_id": 1}) or col.find_one({"email": default_email}, {"_id": 0, "email": 1, "user_id": 1}) or {}
+        existing = col.find_one({"student_id": sid}, {"_id": 0, "email": 1, "user_id": 1, "full_name": 1}) or col.find_one({"email": default_email}, {"_id": 0, "email": 1, "user_id": 1, "full_name": 1}) or {}
         email, user_id = str(existing.get("email") or default_email).strip().lower(), str(existing.get("user_id") or f"USR-{sid}").strip()
+        full_name = resolve_person_name(sid, user_id, existing.get("full_name"), raw_name, name_maps=name_maps)
+        first_name_lower, raw_pw = _student_default_password(sid, full_name, bdate, batch_val)
         doc = {"student_id": sid, "user_id": user_id, "username": first_name_lower, "full_name": full_name, "birth_date": bdate, "email": email, "password_hash": make_password(raw_pw), "role": "STUDENT", "is_active": True, "approval_status": "APPROVED", "batch": batch_val, "updated_at": now}
         if t_uid:
             doc["assigned_teacher_id"] = t_uid
@@ -205,26 +209,27 @@ def update_student_record_inline(post_data, teacher_user=None):
     if len(raw_sid) < 2:
         return None, "Student ID is required."
     existing = student_records_col().find_one({"student_id": raw_sid}, {"_id": 0}) or student_records_col().find_one({"student_id": raw_sid.upper()}, {"_id": 0}) or {}
-    u_doc = users_col().find_one({"student_id": raw_sid}, {"_id": 0, "full_name": 1, "semester_id": 1, "batch": 1}) or {}
+    u_doc = users_col().find_one({"student_id": raw_sid}, {"_id": 0, "user_id": 1, "full_name": 1, "semester_id": 1, "batch": 1}) or {}
     sid = str(existing.get("student_id") or raw_sid).strip()
-    full_name = str(existing.get("full_name") or u_doc.get("full_name") or post_data.get("full_name") or post_data.get("name") or f"Student {sid}").strip()
+    name_maps = build_person_name_maps()
+    full_name = resolve_person_name(sid, str(u_doc.get("user_id") or ""), post_data.get("full_name"), post_data.get("name"), u_doc.get("full_name"), existing.get("full_name"), name_maps=name_maps)
     bdate = str(existing.get("birth_date") or post_data.get("birth_date") or "").strip()
-    batch = str(existing.get("batch") or u_doc.get("batch") or post_data.get("batch") or "2026-A").strip()
-    course_code = str(existing.get("course_code") or post_data.get("course_code") or "CS-101").strip().upper()
+    batch = str(post_data.get("batch") or existing.get("batch") or u_doc.get("batch") or "2026-A").strip()
+    course_code = str(post_data.get("course_code") or existing.get("course_code") or "CS-101").strip().upper()
     c_doc = courses_col().find_one({"course_code": course_code}, {"_id": 0, "semester_id": 1}) or {}
-    sem_id = str(existing.get("semester_id") or u_doc.get("semester_id") or post_data.get("semester_id") or c_doc.get("semester_id") or "").strip()
+    sem_id = str(post_data.get("semester_id") or existing.get("semester_id") or u_doc.get("semester_id") or c_doc.get("semester_id") or "").strip()
     sem_doc = semesters_col().find_one({"semester_id": sem_id}, {"_id": 0}) if sem_id else None
     sem_label = _semester_label(sem_doc) if sem_doc else str(existing.get("semester_label") or post_data.get("semester_label") or "-")
     try:
         raw_att = post_data.get("attendance_pct") if post_data.get("attendance_pct") not in (None, "") else (post_data.get("attendance") or post_data.get("att") or existing.get("attendance_pct") or 80.0)
         raw_marks = post_data.get("internal_marks") if post_data.get("internal_marks") not in (None, "") else (post_data.get("marks") or post_data.get("score") or existing.get("internal_marks") or 70.0)
         att, marks = max(0.0, min(100.0, float(raw_att))), max(0.0, min(100.0, float(raw_marks)))
-        assign = max(0.0, min(100.0, float(post_data.get("assignment_score") or existing.get("assignment_score") or marks)))
-        lms = max(0.0, min(168.0, float(post_data.get("lms_hours_weekly") or existing.get("lms_hours_weekly") or 8.0)))
-        gpa = max(0.0, min(4.0, float(post_data.get("previous_gpa") or post_data.get("gpa") or existing.get("previous_gpa") or 3.0)))
+        assign = max(0.0, min(100.0, float(post_data.get("assignment_score") if post_data.get("assignment_score") not in (None, "") else (existing.get("assignment_score") if existing.get("assignment_score") not in (None, "") else marks))))
+        lms = max(0.0, min(168.0, float(post_data.get("lms_hours_weekly") if post_data.get("lms_hours_weekly") not in (None, "") else (existing.get("lms_hours_weekly") if existing.get("lms_hours_weekly") not in (None, "") else 8.0))))
+        gpa = max(0.0, min(4.0, float(post_data.get("previous_gpa") if post_data.get("previous_gpa") not in (None, "") else (post_data.get("gpa") or existing.get("previous_gpa") or 3.0))))
     except (TypeError, ValueError):
         return None, "Please enter valid numeric values for marks and attendance."
-    doc = {"student_id": sid, "full_name": full_name, "batch": batch, "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": round(att, 2), "attendance_rate": round(att, 2), "internal_marks": round(marks, 2), "marks": round(marks, 2), "final_score": round(marks, 2), "assignment_score": round(assign, 2), "lms_hours_weekly": round(lms, 2), "previous_gpa": round(gpa, 2), "gpa": round(gpa, 2), "updated_at": datetime.now(timezone.utc)}
+    doc = {"student_id": sid, "user_id": str(u_doc.get("user_id") or existing.get("user_id") or "").strip(), "full_name": full_name, "batch": batch, "course_code": course_code, "semester_id": sem_id, "semester_label": sem_label, "attendance_pct": round(att, 2), "attendance_rate": round(att, 2), "internal_marks": round(marks, 2), "marks": round(marks, 2), "final_score": round(marks, 2), "assignment_score": round(assign, 2), "lms_hours_weekly": round(lms, 2), "previous_gpa": round(gpa, 2), "gpa": round(gpa, 2), "updated_at": datetime.now(timezone.utc)}
     if bdate:
         doc["birth_date"] = bdate
     if isinstance(teacher_user, dict) and str(teacher_user.get("role") or "").upper() != "ADMIN":

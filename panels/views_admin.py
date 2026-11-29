@@ -6,7 +6,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from core.decorators import get_dashboard_route, login_required_custom, role_required
 from panels.admin_audit_services import get_default_portal_settings_context, get_portal_settings, reset_portal_settings, update_portal_settings
 from panels.admin_seed import get_default_admin_overview_context
-from panels.admin_services import build_backup_payload, build_ticket_table_data, build_user_table_data, create_ticket_record, create_user_record, delete_ticket_record, delete_training_dataset, delete_user_record, get_admin_overview_context, get_admin_training_context, get_master_training_status, ingest_master_training_dataset, list_tickets, list_users, mark_notifications_read, reject_teacher_account, toggle_ticket_status, toggle_user_status, train_builtin_university_dataset, update_user_record
+from panels.admin_services import build_backup_payload, build_ticket_table_data, build_user_table_data, create_ticket_record, create_user_record, delete_ticket_record, delete_training_dataset, delete_user_record, get_admin_overview_context, get_admin_training_context, get_master_training_status, ingest_master_training_dataset, list_tickets, list_users, mark_notifications_read, reject_teacher_account, sync_fee_records_to_training_and_retrain, toggle_ticket_status, toggle_user_status, train_builtin_university_dataset, update_user_record
 from panels.directory_card_services import build_admin_user_cards
 from panels.notification_services import delete_ticket_reply, reply_to_ticket
 def _param(request, key, default=""):
@@ -32,8 +32,17 @@ def _handle_master_csv_upload(request):
     return redirect("panels:admin_training")
 @role_required(["ADMIN"])
 def admin_dashboard(request):
-    if request.method == "POST" and _param(request, "action").lower() == "upload_master_csv":
-        return _handle_master_csv_upload(request)
+    if request.method == "POST":
+        action = _param(request, "action").lower()
+        if action == "upload_master_csv":
+            return _handle_master_csv_upload(request)
+        if action in ("retrain_ml", "sync_fees_retrain"):
+            try:
+                res = sync_fee_records_to_training_and_retrain(actor_name=_actor_name(request))
+                messages.success(request, f"ML retrained ({res.get('predictions_generated', 0)} live predictions saved to {res.get('model_artifact_path') or 'model bundle'}).")
+            except Exception as exc:
+                messages.error(request, f"ML retrain error: {exc}")
+            return redirect("panels:admin_dashboard")
     context = {"page_title": "Admin Home", "active_role": "ADMIN", "db_error": None, "ml_status": {"trained": False, "records_count": 0, "filename": "", "uploaded_at": ""}, **get_default_admin_overview_context()}
     try:
         context.update(get_admin_overview_context())
@@ -61,6 +70,13 @@ def admin_training(request):
             except Exception as exc:
                 messages.error(request, f"Delete dataset error: {exc}")
             return redirect("panels:admin_training")
+        if action in ("sync_fees_retrain", "sync_retrain"):
+            try:
+                res = sync_fee_records_to_training_and_retrain(actor_name=_actor_name(request))
+                messages.success(request, f"Fees synced ({res.get('synced_students', 0)} records) & ML re-trained ({res.get('predictions_generated', 0)} predictions).")
+            except Exception as exc:
+                messages.error(request, f"Fee sync error: {exc}")
+            return redirect("panels:admin_training")
     context = {"page_title": "Training Data", "active_role": "ADMIN", "db_error": None, "ml_status": {"trained": False, "records_count": 0, "filename": "", "uploaded_at": ""}, "training_uploads": [], "training_headers": [], "training_rows": []}
     try:
         context.update(get_admin_training_context())
@@ -76,10 +92,10 @@ def admin_users(request):
         action, user_id, full_name, actor = _param(request, "action").lower(), _param(request, "user_id"), request.POST.get("full_name") or request.POST.get("name"), _actor_name(request)
         try:
             if action == "create":
-                created, err = create_user_record(full_name, request.POST.get("email"), request.POST.get("password"), request.POST.get("role"), request.POST.get("department"), request.POST.get("batch"), actor_name=actor, program_level=request.POST.get("program_level") or "")
+                created, err = create_user_record(full_name, request.POST.get("email"), request.POST.get("password"), request.POST.get("role"), request.POST.get("department"), request.POST.get("batch"), actor_name=actor, program_level=request.POST.get("program_level") or "", monthly_fee=request.POST.get("monthly_fee"))
                 _flash_result(request, created is not None, err, f"User {created['full_name']} ({created['user_id']}) created." if created else "")
             elif action == "update":
-                ok, err = update_user_record(user_id, full_name, request.POST.get("email"), request.POST.get("role"), request.POST.get("department"), request.POST.get("batch"), request.POST.get("password") or "", actor_user_id=actor_id, actor_email=actor_email, actor_name=actor, program_level=request.POST.get("program_level"))
+                ok, err = update_user_record(user_id, full_name, request.POST.get("email"), request.POST.get("role"), request.POST.get("department"), request.POST.get("batch"), request.POST.get("password") or "", actor_user_id=actor_id, actor_email=actor_email, actor_name=actor, program_level=request.POST.get("program_level"), monthly_fee=request.POST.get("monthly_fee"))
                 _flash_result(request, ok, err, f"User {user_id} updated.")
             elif action == "toggle":
                 new_state, err = toggle_user_status(user_id, actor_user_id=actor_id, actor_email=actor_email, actor_name=actor)

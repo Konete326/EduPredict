@@ -93,28 +93,28 @@
 </section>
 
 <section class="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4">
-  <form method="get" action="{% url 'panels:analyst_dashboard' %}" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
-    <div class="space-y-1">
+  <form method="get" action="{% url 'panels:analyst_dashboard' %}" class="flex flex-wrap items-end gap-3">
+    <div class="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[220px] space-y-1">
       <label for="filter-batch" class="block text-xs font-medium text-[var(--text-secondary)]">Batch</label>
-      <select id="filter-batch" name="batch" data-auto-filter="true" class="w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none">
+      <select id="filter-batch" name="batch" data-auto-filter="true" class="ep-select h-9 w-full rounded-[10px] px-3 text-xs">
         <option value="ALL" {% if selected_filters.batch == 'ALL' %}selected{% endif %}>All Batches</option>
         {% for b in filter_options.batches %}
         <option value="{{ b }}" {% if selected_filters.batch == b %}selected{% endif %}>{{ b }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="space-y-1">
+    <div class="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[220px] space-y-1">
       <label for="filter-course" class="block text-xs font-medium text-[var(--text-secondary)]">Course</label>
-      <select id="filter-course" name="course_code" data-auto-filter="true" class="w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none">
+      <select id="filter-course" name="course_code" data-auto-filter="true" class="ep-select h-9 w-full rounded-[10px] px-3 text-xs">
         <option value="ALL" {% if selected_filters.course_code == 'ALL' %}selected{% endif %}>All Courses</option>
         {% for c in filter_options.courses %}
         <option value="{{ c }}" {% if selected_filters.course_code == c %}selected{% endif %}>{{ c }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="space-y-1">
+    <div class="w-full sm:w-auto sm:min-w-[160px] sm:max-w-[220px] space-y-1">
       <label for="filter-risk" class="block text-xs font-medium text-[var(--text-secondary)]">Risk Level</label>
-      <select id="filter-risk" name="risk_level" data-auto-filter="true" class="w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none">
+      <select id="filter-risk" name="risk_level" data-auto-filter="true" class="ep-select h-9 w-full rounded-[10px] px-3 text-xs">
         <option value="ALL" {% if selected_filters.risk_level == 'ALL' %}selected{% endif %}>All Levels</option>
         <option value="HIGH" {% if selected_filters.risk_level == 'HIGH' %}selected{% endif %}>High Risk</option>
         <option value="MEDIUM" {% if selected_filters.risk_level == 'MEDIUM' %}selected{% endif %}>Medium Risk</option>
@@ -122,7 +122,7 @@
         <option value="ANOMALY" {% if selected_filters.risk_level == 'ANOMALY' %}selected{% endif %}>Unusual Drops Only</option>
       </select>
     </div>
-    <div class="flex items-center gap-2 lg:col-span-2">
+    <div class="flex shrink-0 items-center gap-2">
       <button type="submit" title="Filter student predictions" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]">
         <i class="fa-solid fa-filter"></i>
         <span>Filter</span>

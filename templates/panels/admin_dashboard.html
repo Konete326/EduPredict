@@ -54,6 +54,47 @@
   </div>
 </section>
 
+<section class="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h3 class="text-sm font-semibold text-[var(--text-primary)]">ML Models &amp; Storage Architecture</h3>
+      <p class="text-xs text-[var(--text-muted)]">Active regression &amp; classification pipeline, model artifact path, and live MongoDB collections</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="post" action="{% url 'panels:admin_dashboard' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="retrain_ml">
+        <button type="submit" class="inline-flex h-8 items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]">
+          <i class="fa-solid fa-rotate text-[11px] text-[var(--accent-primary)]"></i>
+          <span>Sync &amp; Re-Train ML</span>
+        </button>
+      </form>
+      <a href="{% url 'panels:admin_training' %}" class="inline-flex h-8 items-center gap-1.5 rounded-[10px] bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-primary)] hover:opacity-90">
+        <i class="fa-solid fa-database text-[11px]"></i>
+        <span>Training Data</span>
+      </a>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-3 text-xs">
+    <div class="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-1">
+      <p class="font-semibold text-[var(--text-primary)]"><i class="fa-solid fa-chart-line mr-1.5 text-[var(--accent-primary)]"></i>GPA Prediction Model</p>
+      <p class="text-[var(--text-secondary)]">{{ ml_architecture.gpa_model|default:"Ridge Linear Regression (sklearn Ridge, alpha=1.0)" }}</p>
+      {% if ml_architecture.gpa_r2 != None %}<p class="text-[11px] font-mono text-[var(--text-muted)]">R2 Score: {{ ml_architecture.gpa_r2 }}</p>{% endif %}
+    </div>
+    <div class="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-1">
+      <p class="font-semibold text-[var(--text-primary)]"><i class="fa-solid fa-shield-halved mr-1.5 text-[var(--status-warning)]"></i>Risk &amp; Anomaly Models</p>
+      <p class="text-[var(--text-secondary)]">{{ ml_architecture.risk_model|default:"Random Forest Classifier (50 trees)" }}</p>
+      <p class="text-[11px] text-[var(--text-muted)]">+ {{ ml_architecture.anomaly_model|default:"Isolation Forest (12%)" }}</p>
+    </div>
+    <div class="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-1">
+      <p class="font-semibold text-[var(--text-primary)]"><i class="fa-solid fa-folder-open mr-1.5 text-[var(--status-success)]"></i>Saved File &amp; Data Locations</p>
+      <p class="text-[11px] font-mono break-all text-[var(--text-primary)]">Model: {{ ml_architecture.artifact_path|default:"analytics/trained_models/edupredict_ml_bundle.joblib" }}{% if ml_architecture.artifact_size_kb %} ({{ ml_architecture.artifact_size_kb }} KB){% endif %}</p>
+      <p class="text-[11px] font-mono break-all text-[var(--text-muted)]">CSV: {{ ml_architecture.dataset_csv_path|default:"static/samples/university_training_dataset_500.csv" }}</p>
+      <p class="text-[11px] font-mono break-all text-[var(--text-muted)]">DB: {{ ml_architecture.db_collections|default:"student_records, predictions, datasets_log, fee_records" }}</p>
+    </div>
+  </div>
+</section>
+
 <section class="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
   {% include 'components/data_table.html' with table_id="admin-recent-tickets-table" table_title="Latest Help Tickets" headers=recent_ticket_headers rows=recent_ticket_rows page_size=5 empty_message="No help tickets yet." %}
 </section>

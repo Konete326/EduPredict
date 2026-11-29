@@ -1,5 +1,5 @@
 from django.urls import path
-from panels import views_admin, views_admin_academic, views_analyst, views_chat, views_notifications, views_student, views_teacher, views_theme
+from panels import views_admin, views_admin_academic, views_analyst, views_chat, views_fees, views_notifications, views_student, views_teacher, views_theme
 
 app_name = 'panels'
 
@@ -17,6 +17,7 @@ urlpatterns = [
     path('admin-panel/tickets/', views_admin.admin_tickets, name='admin_tickets'),
     path('admin-panel/settings/', views_admin.admin_settings, name='admin_settings'),
     path('admin-panel/backup/', views_admin.admin_backup_export, name='admin_backup_export'),
+    path('admin-panel/fees/', views_fees.admin_fees, name='admin_fees'),
     path('support/submit/', views_admin.submit_support_ticket, name='submit_support_ticket'),
     path('notifications/', views_notifications.notifications_history_view, name='notifications_history'),
     path('notifications/mark-read/', views_admin.mark_notifications_read_view, name='mark_notifications_read'),
@@ -30,9 +31,11 @@ urlpatterns = [
     path('teacher-panel/tests/', views_teacher.teacher_tests, name='teacher_tests'),
     path('teacher-panel/tests/<str:test_id>/grade/', views_teacher.teacher_test_grade, name='teacher_test_grade'),
     path('teacher-panel/marks/', views_teacher.teacher_marks, name='teacher_marks'),
+    path('teacher-panel/fees/', views_fees.teacher_fees, name='teacher_fees'),
     path('student-panel/', views_student.student_dashboard, name='student_dashboard'),
     path('student-panel/attendance/', views_student.student_attendance, name='student_attendance'),
     path('student-panel/tests/', views_student.student_tests, name='student_tests'),
+    path('student-panel/fees/', views_fees.student_fees, name='student_fees'),
     path('chat/', views_chat.classroom_chat_view, name='classroom_chat'),
     path('chat/api/messages/', views_chat.classroom_chat_api, name='classroom_chat_api'),
     path('staff-chat/', views_chat.staff_chat_view, name='staff_chat'),
@@ -41,4 +44,5 @@ urlpatterns = [
     path('analyst-panel/accuracy/', views_analyst.analyst_accuracy, name='analyst_accuracy'),
     path('analyst-panel/health/', views_analyst.analyst_health, name='analyst_health'),
     path('analyst-panel/notify-teacher/', views_analyst.analyst_notify_teacher, name='analyst_notify_teacher'),
+    path('analyst-panel/fees/', views_fees.analyst_fees, name='analyst_fees'),
 ]

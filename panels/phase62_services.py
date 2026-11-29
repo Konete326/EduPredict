@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pymongo import DESCENDING
 from core.db import invalidate_cache, notifications_col, predictions_col, student_records_col, users_col
 from panels.admin_audit_services import record_audit_log
+from panels.name_utils import resolve_person_name
 from panels.notification_services import create_notification
 
 
@@ -107,7 +108,8 @@ def get_student_360_summary(student_id):
         courses.append({"course_code": str(rec.get("course_code") or "CS-101").strip().upper(), "attendance_pct": round(_safe_float(rec.get("attendance_pct"), 0.0), 1), "internal_marks": marks, "assignment_score": round(_safe_float(rec.get("assignment_score"), marks), 1)})
 
     primary, user_info = (records[0] if records else {}), (user_doc or {})
-    full_name = str(primary.get("full_name") or user_info.get("full_name") or sid)
+    uid = str(user_info.get("user_id") or "").strip()
+    full_name = resolve_person_name(sid, uid, user_info.get("full_name"), primary.get("full_name"))
     batch = str(primary.get("batch") or user_info.get("batch") or "2026-A")
     count = len(courses)
     avg_attendance = round(sum(c["attendance_pct"] for c in courses) / count, 1) if count else 0.0
