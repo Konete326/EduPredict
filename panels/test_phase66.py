@@ -358,7 +358,7 @@ assert.strictEqual(c1.children[4].querySelector('div.text-right').textContent, '
         self.assertIn("Open Student 360 summary for ", ad_src)
         self.assertIn("document.visibilityState === 'hidden'", ad_src)
         self.assertIn("visibilitychange", ad_src)
-        for rel in ("templates/public/_base.html", "templates/public/landing.html"):
+        for rel in ("templates/site/_base.html", "templates/site/landing.html"):
             src = (base_dir / rel).read_text(encoding="utf-8")
             versions = re.findall(r"%\}\?v=(\d+)", src)
             self.assertTrue(versions and all(v == "18" for v in versions), rel)
