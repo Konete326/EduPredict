@@ -8,7 +8,8 @@ from analytics.preprocessing import (
     build_dropout_pipeline, build_gpa_pipeline, parse_binary_label, parse_gpa_label,
     prepare_feature_frame, validate_eval_params,
 )
-from core.db import invalidate_cache, notifications_col, predictions_col, student_records_col
+from core.db import invalidate_cache, notifications_col, predictions_col, student_records_col, fee_records_col
+from analytics.model_store import save_trained_bundle
 
 MODEL_VERSION = "sklearn-rf-ridge-if-v1.1"
 DEFAULT_RUNTIME_SETTINGS = {
@@ -252,6 +253,19 @@ def run_prediction_pipeline(records=None, persist=True, test_size=DEFAULT_TEST_S
     training_mask = df["is_training_dataset"].fillna(False).astype(bool).to_numpy() if "is_training_dataset" in df.columns else np.zeros(len(df), dtype=bool)
     live_mask = ~training_mask
     now = datetime.now(timezone.utc)
+    fee_map = {}
+    try:
+        cur_month = datetime.now(timezone.utc).strftime("%Y-%m")
+        for fdoc in fee_records_col().find({"billing_month": cur_month, "status": {"$in": ["UNPAID", "OVERDUE"]}}, {"_id": 0, "student_id": 1, "status": 1, "amount": 1}):
+            sid_f = str(fdoc.get("student_id") or "").strip()
+            if sid_f:
+                try:
+                    amt_f = int(fdoc.get("amount") or 0)
+                except (TypeError, ValueError):
+                    amt_f = 0
+                fee_map[sid_f] = {"status": str(fdoc.get("status") or "UNPAID"), "amount": amt_f if amt_f > 0 else 7500}
+    except Exception:
+        fee_map = {}
     pred_ops, notif_ops, pred_docs = [], [], []
     counts, anomaly_count = {"HIGH": 0, "MEDIUM": 0, "LOW": 0}, 0
     high_t, med_t = cfg["high_risk_threshold"] / 100.0, cfg["medium_risk_threshold"] / 100.0
@@ -265,7 +279,19 @@ def run_prediction_pipeline(records=None, persist=True, test_size=DEFAULT_TEST_S
         risk_level = classify_dropout_risk(risk_score, high_t, med_t)
         anomaly_reason = _build_anomaly_reason(att, marks, gpa, int(iso_preds[idx]), drop_limit=drop_lim)
         is_anomaly = bool(anomaly_reason)
+        fee_info = fee_map.get(sid) if fee_map else None
+        fee_status = fee_info["status"] if fee_info else "PAID"
+        amt = fee_info["amount"] if (fee_info and fee_info["amount"] > 0) else 7500
+        unpaid_fee_amount = amt if fee_status in ("UNPAID", "OVERDUE") else 0
+        if fee_status in ("UNPAID", "OVERDUE"):
+            risk_score = max(risk_score, 0.78)
+            risk_level = "HIGH"
+            fee_reason = f"Unpaid monthly fee (Rs. {amt:,})"
+            anomaly_reason = (anomaly_reason + "; " + fee_reason) if anomaly_reason else fee_reason
+            is_anomaly = True
         recommendation = _build_recommendation(risk_level, is_anomaly, att, marks, assign, lms, min_att=min_att)
+        if fee_status in ("UNPAID", "OVERDUE"):
+            recommendation = f"Clear Rs. {amt:,} monthly fee immediately to avoid academic High-Risk status. " + recommendation
         counts[risk_level] += 1
         if is_anomaly:
             anomaly_count += 1
@@ -273,6 +299,7 @@ def run_prediction_pipeline(records=None, persist=True, test_size=DEFAULT_TEST_S
             "student_id": sid, "predicted_gpa": pred_gpa, "dropout_risk_score": risk_score,
             "risk_level": risk_level, "is_anomaly": is_anomaly, "anomaly_reason": anomaly_reason,
             "recommendation": recommendation, "model_version": MODEL_VERSION, "is_training_dataset": False, "generated_at": now,
+            "fee_status": fee_status, "unpaid_fee_amount": unpaid_fee_amount,
         }
         pred_docs.append(pred_doc)
         pred_ops.append(UpdateOne({"student_id": sid}, {"$set": pred_doc}, upsert=True))
@@ -303,7 +330,23 @@ def run_prediction_pipeline(records=None, persist=True, test_size=DEFAULT_TEST_S
             _write_ops(predictions_col(), pred_ops)
         if notif_ops:
             _write_ops(notifications_col(), notif_ops)
+        saved_meta = save_trained_bundle(
+            {"rf_pipeline": rf_pipeline, "ridge_pipeline": ridge_pipeline, "iso_pipeline": iso_pipeline},
+            {
+                "model_version": MODEL_VERSION,
+                "training_records_used": int(len(df)),
+                "live_records_scored": len(pred_docs),
+                "training_modes": {
+                    "dropout_classifier": dropout_mode,
+                    "gpa_regressor": gpa_mode,
+                    "anomaly_detector": "unsupervised_isolation_forest",
+                },
+                "evaluation": evaluation,
+            },
+        )
         invalidate_cache()
+    else:
+        saved_meta = None
 
     live_df = df.loc[live_mask]
     result = {
@@ -312,6 +355,7 @@ def run_prediction_pipeline(records=None, persist=True, test_size=DEFAULT_TEST_S
         "high_risk_count": counts["HIGH"], "medium_risk_count": counts["MEDIUM"],
         "low_risk_count": counts["LOW"], "anomalies_count": anomaly_count,
         "course_demand": compute_course_demand(live_df), "applied_settings": cfg,
+        "model_artifact_path": (saved_meta or {}).get("artifact_path", ""),
         "training_modes": {
             "dropout_classifier": dropout_mode, "gpa_regressor": gpa_mode,
             "anomaly_detector": "unsupervised_isolation_forest",

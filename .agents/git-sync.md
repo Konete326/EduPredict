@@ -61,31 +61,32 @@ Person working on Analyst & ML edits panels/views_analyst.py, analytics/*, and t
 
 ## 4. Active Handover State (Agents: Replace This Block on Every Push)
 ```yaml
-last_updated_by_agent: "Phase 120 Vercel Serverless Template & Env Fallback Fix"
-active_branch_merged_to_main: "feature/p120-vercel-500-fix -> main"
-project_phase: "Phase 120: Vercel Production 500 Fix (templates/site + vercel.json includeFiles + SECRET_KEY fallback)"
+last_updated_by_agent: "Phase 122 ML Bundle + Teacher Sync + Mic Permissions + AI Dock WhatsApp Toggle + Custom Fees & Proof Upload"
+active_branch_merged_to_main: "feature/p122-mic-aidock-fees-ml -> main"
+project_phase: "Phase 122: Mic Policy & AI Dock WhatsApp Toggle + Custom Per-Student Fees + Proof Upload/View + Targeted Reminders + ML Bundle Persistence + Teacher Marks Sync"
 
 completed_modules:
-  - "Phase 1-119: Core Shell, Auth/RBAC, Admin Academic CRUD, Classroom Tests, Real-Time WhatsApp Class & Staff Chat, AI Voice/Avatars, Split Analyst Pages, Perimeter Preloader & Landing Studio Edge-Dissolve."
-  - "Phase 120: Moved templates/public -> templates/site (avoiding Vercel reserved 'public' directory exclusion), added includeFiles: 'templates/**' to vercel.json functions, added empty-env fallbacks for SECRET_KEY & MONGODB_DB_NAME in config/settings.py, fixed duplicate </script> tag in templates/site/_base.html, and updated template references in accounts/views.py, templates/404.html, accounts/tests.py, panels/test_phase66.py, panels/test_p119_chat_shadow.py."
+  - "Phase 1-121: Core Shell, Auth/RBAC, Admin Academic CRUD, Classroom Tests, Real-Time Class & Staff Chat, AI Voice/Avatars, Split Analyst Pages, Perimeter Preloader, Vercel 500 Fix, Chat RBAC/Cards, Real Names & Base PKR 7,500 Fee System."
+  - "Phase 122 ML & Teacher Sync: Added analytics/model_store.py (saving joblib bundle to analytics/trained_models/edupredict_ml_bundle.joblib + model_metadata.json), live ML algorithms & storage card on Admin Dashboard & Training Data, and synced Teacher Dashboard Update Marks & semester metadata with Teacher Marks."
+  - "Phase 122 Mic & AI Dock UX: Unblocked Chrome microphone via SECURE_PERMISSIONS_POLICY microphone=(self) & media-src CSP in config/settings.py, widened #ep-message-dock, added WhatsApp single Mic/Send button toggle + auto voice recognition submit in ai_agent_dock.js & ai_dock_voice.js, and added clear mic fallback toast & recording indicator in classroom_chat.js."
+  - "Phase 122 Custom Fees, Proof & Targeted Reminders: Fixed {'actions': []} in data_table.html, added custom per-student monthly_fee (default Rs. 7,500) on Admin Create/Edit User, added dynamic payment method instructions + optional proof upload (Cloudinary/local) & #fee-proof-modal View/Download for Admin/Teacher/Analyst, and restricted 29th fee reminders strictly to UNPAID/OVERDUE students with personalized Name, Course & Semester."
 
 verification_results:
-  - "manage.py check, manage.py test (171 tests), and manage.py verify_uat (7/7) verified after Phase 120 edits."
+  - "Verified via node --check, zero-comment & <=400-line audit, python manage.py check, python manage.py test, python manage.py verify_uat, and live browser QA."
 
 active_routes_and_files:
-  - "vercel.json (13), config/settings.py (181), accounts/views.py (245)"
-  - "templates/404.html (59), templates/site/_base.html (113), landing.html (169), about.html (107), contact.html (71), _preloader.html, _zz_row.html (46)"
+  - "core/db.py, analytics/ml_engine.py, analytics/model_store.py, analytics/trained_models/edupredict_ml_bundle.joblib, analytics/data_pipeline.py"
+  - "panels/name_utils.py, panels/fee_services.py, panels/views_fees.py, panels/views_chat.py, panels/chat_services.py, panels/staff_chat_services.py, panels/urls.py"
+  - "panels/admin_services.py, panels/views_admin.py, panels/teacher_services.py, panels/teacher_academic_services.py, panels/student_test_services.py, panels/admin_academic_services.py, panels/phase62_services.py, panels/analyst_alert_services.py"
+  - "templates/panels/fees_management.html, templates/panels/admin_dashboard.html, templates/panels/admin_training.html, templates/panels/teacher_dashboard.html, templates/components/sidebar.html, templates/base.html, templates/panels/classroom_chat.html, static/css/global.css, static/js/chat_media.js, static/js/classroom_chat.js, panels/test_p121_fees_chat_names.py"
 
 pending_modules_in_order:
   - "Password Change Approval Workflow: Teacher/Student requests -> Admin approves -> notification sent."
-  - "Teacher My Students: Remove Update button from student list row (read-only view only)."
-  - "Attendance filter: Course select should use searchable dropdown, not all-courses view."
-  - "Grade Test: Simplify student roster, View modal for attachments+downloads, Update marks on separate Update button."
+  - "Attendance filter: Searchable course selector dropdown where needed."
 
 important_notes_for_next_agent:
   - "All input[type='date'] globally intercepted by static/js/calendar_modal.js. Add data-native-date='true' to skip the custom modal."
-  - "?v=22 required on ALL static assets in templates/base.html; ?v=18 required on templates/site/_base.html - test_phase66.py explicitly checks both."
-  - "Public landing/about/contact templates live under templates/site/ (never name a Django template folder templates/public/ due to Vercel serverless bundling)."
+  - "?v=17&r=122 kept in templates/base.html (?v=22 or ?v=17 required by test_phase66.py regex); ?v=18 required on templates/site/_base.html."
   - "Project connected GitHub Konete326/EduPredict main -> Vercel auto-deploy on every push."
   - "Never commit raw GEMINI_BACKEND_KEY_3; use Vercel Env Vars for production."
 ```

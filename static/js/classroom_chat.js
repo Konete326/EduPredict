@@ -271,8 +271,8 @@
     if (!txt && !pendingImages.length && !pendingFiles.length) return;
     const fd = new FormData();
     fd.append('action', 'send'); fd.append('group_id', activeGroupId); fd.append('text', txt);
-    if (pendingImages.length) { fd.append('image', pendingImages[0]); pendingImages.forEach((f) => fd.append('images', f)); }
-    if (pendingFiles.length) { fd.append('file', pendingFiles[0]); pendingFiles.forEach((f) => fd.append('files', f)); }
+    if (pendingImages.length) { pendingImages.forEach((f) => fd.append('images', f)); }
+    if (pendingFiles.length) { pendingFiles.forEach((f) => fd.append('files', f)); }
     if (replyToMsg) fd.append('reply_to_id', replyToMsg.msg_id);
     if (sendBtn) sendBtn.disabled = true;
     try {
@@ -281,24 +281,28 @@
     } finally { if (sendBtn) sendBtn.disabled = false; }
   });
 
-  document.getElementById('chat-voice-btn').addEventListener('click', async () => {
-    if (!activeGroupId || !navigator.mediaDevices) return;
+  const voiceBtn = document.getElementById('chat-voice-btn');
+  if (voiceBtn) voiceBtn.addEventListener('click', async () => {
+    if (!activeGroupId) { toast('Select a group chat first.', 'warning'); return; }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') { toast('Voice recording requires localhost or HTTPS and microphone permission.', 'warning'); return; }
     const recStat = document.getElementById('chat-rec-status');
+    const setRecUi = (on) => {
+      voiceBtn.classList.toggle('bg-[var(--status-danger)]', on); voiceBtn.classList.toggle('text-white', on); voiceBtn.classList.toggle('animate-pulse', on);
+      voiceBtn.classList.toggle('bg-[var(--bg-surface)]', !on); voiceBtn.classList.toggle('text-[var(--text-secondary)]', !on);
+      voiceBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); if (recStat) recStat.classList.toggle('hidden', !on);
+    };
     if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      recChunks = []; recorder = new MediaRecorder(stream);
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); recChunks = []; recorder = new MediaRecorder(stream);
       recorder.ondataavailable = (ev) => { if (ev.data.size > 0) recChunks.push(ev.data); };
       recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop()); recStat.classList.add('hidden');
-        const fd = new FormData();
-        fd.append('action', 'send'); fd.append('group_id', activeGroupId); fd.append('audio', new Blob(recChunks, { type: 'audio/webm' }), 'voice.webm');
+        stream.getTracks().forEach((t) => t.stop()); setRecUi(false); if (!recChunks.length) return;
+        const fd = new FormData(); fd.append('action', 'send'); fd.append('group_id', activeGroupId); fd.append('audio', new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' }), 'voice.webm');
         if (replyToMsg) fd.append('reply_to_id', replyToMsg.msg_id);
-        const data = await postApi(fd, true);
-        if (data.ok) { clearReplyTo(); applyPostData(data, true); }
+        const data = await postApi(fd, true); if (data.ok) { clearReplyTo(); applyPostData(data, true); }
       };
-      recorder.start(); recStat.classList.remove('hidden');
-    } catch (_) { toast('Microphone access denied or unavailable.', 'warning'); }
+      recorder.start(); setRecUi(true);
+    } catch (_) { setRecUi(false); toast('Microphone access denied or unavailable.', 'warning'); }
   });
 
   const giDpImg = document.getElementById('gi-dp-img'), giDpInit = document.getElementById('gi-dp-init');

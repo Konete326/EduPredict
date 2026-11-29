@@ -72,7 +72,7 @@
     </div>
   </section>
 
-  <div id="ep-message-dock" aria-hidden="true" class="hidden flex-wrap absolute bottom-[calc(100%+0.5rem)] right-0 z-40 max-w-[calc(100vw-2rem)] items-center gap-1.5 sm:gap-2 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:px-3 py-1.5 shadow-lg">
+  <div id="ep-message-dock" aria-hidden="true" class="hidden flex-wrap absolute bottom-[calc(100%+0.5rem)] right-0 z-40 w-[calc(100vw-1.5rem)] sm:w-[31rem] max-w-[calc(100vw-1.5rem)] items-center gap-1.5 sm:gap-2 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 sm:px-3 py-1.5 shadow-lg">
     <div class="flex shrink-0 items-center gap-1.5" role="group" aria-label="AI Agents">
       <button type="button" data-dock-agent="coach" aria-pressed="false" title="EduCoach AI — Academic & Study Advisor" aria-label="EduCoach AI — Academic & Study Advisor" class="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 focus:outline-none">
         <span data-dock-avatar data-avatar-agent="coach" class="ep-av-wrap inline-flex h-8 w-8 rounded-full"></span>
@@ -96,12 +96,12 @@
 
     <p id="ep-dock-mic-status" role="alert" aria-live="assertive" class="hidden w-full basis-full px-1 text-[11px] font-medium text-[var(--status-danger)]"></p>
     <form id="ep-dock-form" data-no-lock class="flex flex-1 min-w-0 items-center gap-1.5">
-      <input id="ep-dock-input" type="text" autocomplete="off" placeholder="Select an agent or type a message..." aria-label="Message AI assistant" class="w-20 sm:w-44 min-w-0 flex-1 bg-transparent px-1.5 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none">
+      <input id="ep-dock-input" type="text" autocomplete="off" placeholder="Select an agent or type a message..." aria-label="Message AI assistant" class="min-w-[8rem] flex-1 bg-transparent px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none">
       <button id="ep-dock-mic" type="button" title="Voice input" aria-label="Voice input" aria-pressed="false" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-primary)]">
         <i class="fa-solid fa-microphone text-xs pointer-events-none" aria-hidden="true"></i>
       </button>
-      <button id="ep-dock-send" type="submit" title="Send message" aria-label="Send message" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white shadow-sm transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50">
-        <i class="fa-solid fa-paper-plane text-xs" aria-hidden="true"></i>
+      <button id="ep-dock-send" type="submit" title="Send message" aria-label="Send message" class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-white shadow-sm transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50">
+        <i class="fa-solid fa-paper-plane text-xs pointer-events-none" aria-hidden="true"></i>
       </button>
     </form>
   </div>

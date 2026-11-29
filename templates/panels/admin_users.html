@@ -117,6 +117,16 @@
       { value: '', label: 'Not Applicable (Staff)' }
     ];
 
+    function syncMonthlyFeeVisibility(roleVal) {
+      const form = document.getElementById('form-modal-element');
+      if (!form) return;
+      const wrap = form.querySelector('[data-field-wrapper="monthly_fee"]');
+      const input = form.querySelector('[name="monthly_fee"]');
+      const isStudent = String(roleVal || '').toUpperCase() === 'STUDENT';
+      if (wrap) wrap.classList.toggle('hidden', !isStudent);
+      if (input) input.disabled = !isStudent;
+    }
+
     window.openCreateUserModal = function () {
       const defaultRole = selectedRole !== 'ALL' && selectedRole !== 'PENDING' && selectedRole !== 'REJECTED' ? selectedRole : 'STUDENT';
       window.openFormModal({
@@ -128,9 +138,11 @@
           { name: 'full_name', label: 'Full Name', type: 'text', placeholder: 'Dr. Ayesha Khan', required: true },
           { name: 'email', label: 'Email', type: 'email', placeholder: 'user@edupredict.edu', required: true },
           { name: 'password', label: 'Password', type: 'password', value: 'edupredict123', placeholder: 'At least 6 characters', required: true },
-          { name: 'role', label: 'Role', type: 'select', options: roleOptions, value: defaultRole, required: true }
+          { name: 'role', label: 'Role', type: 'select', options: roleOptions, value: defaultRole, required: true, onChange: syncMonthlyFeeVisibility },
+          { name: 'monthly_fee', label: 'Monthly Fee (PKR)', type: 'number', value: '7500', min: '0', step: '100', placeholder: '7500', helperText: 'Default Rs. 7,500/month (used for Student billing & fee risk).' }
         ]
       });
+      syncMonthlyFeeVisibility(defaultRole);
       const form = document.getElementById('form-modal-element');
       if (!form) return;
       const nameInput = form.querySelector('[name="full_name"]');
@@ -154,12 +166,13 @@
     window.openEditUserModal = function (btn) {
       const d = btn ? btn.dataset : {};
       const isSelf = d.isSelf === 'true';
+      const activeRole = isSelf ? 'ADMIN' : (d.role || 'STUDENT');
       const roleFields = isSelf
         ? [
             { type: 'hidden', name: 'role', value: 'ADMIN' },
             { name: 'role_display', label: 'Role (Protected)', type: 'text', value: 'ADMIN (Your Own Account — Protected)', readonly: true }
           ]
-        : [{ name: 'role', label: 'Role', type: 'select', options: roleOptions, value: d.role || 'STUDENT', required: true }];
+        : [{ name: 'role', label: 'Role', type: 'select', options: roleOptions, value: activeRole, required: true, onChange: syncMonthlyFeeVisibility }];
       window.openFormModal({
         title: 'Edit User (' + (d.userId || '') + ')',
         actionUrl: adminUsersUrl,
@@ -170,9 +183,11 @@
           { name: 'full_name', label: 'Full Name', type: 'text', value: d.fullName || '', required: true },
           { name: 'email', label: 'Email', type: 'email', value: d.email || '', required: true },
           ...roleFields,
+          { name: 'monthly_fee', label: 'Monthly Fee (PKR)', type: 'number', value: d.monthlyFee || '7500', min: '0', step: '100', placeholder: '7500', helperText: 'Default Rs. 7,500/month (used for Student billing & fee risk).' },
           { name: 'password', label: 'New Password (optional)', type: 'password', placeholder: 'Leave blank to keep current password' }
         ]
       });
+      syncMonthlyFeeVisibility(activeRole);
     };
 
     window.openToggleUserModal = function (btn) {

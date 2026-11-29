@@ -235,6 +235,6 @@
 {{ groups_data|json_script:"chat-groups-data" }}
 {{ messages_data|json_script:"chat-messages-data" }}
 <div id="chat-boot-cfg" data-api-url="{{ chat_api_url }}" data-role="{{ current_user_role }}" data-group-id="{{ selected_group_id|default:'' }}" data-staff-mode="{% if is_staff_chat %}1{% else %}0{% endif %}" class="hidden"></div>
-<script src="{% static 'js/chat_media.js' %}?v=3"></script>
-<script src="{% static 'js/classroom_chat.js' %}?v=6"></script>
+<script src="{% static 'js/chat_media.js' %}?v=6"></script>
+<script src="{% static 'js/classroom_chat.js' %}?v=7"></script>
 {% endblock %}

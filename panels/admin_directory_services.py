@@ -39,6 +39,7 @@ def build_user_table_data(users, filter_role, actor_user_id, actor_email=""):
                   else {"text": "Active" if is_active else "Inactive", "status": "success" if is_active else "danger"})
         )
         display_name = f"{full_name} (You)" if is_self else full_name
+        monthly_fee = int(u["monthly_fee"]) if u.get("monthly_fee") is not None else 7500
         view_payload = {
             "title": display_name,
             "subtitle": f"{role} · {uid}",
@@ -46,6 +47,7 @@ def build_user_table_data(users, filter_role, actor_user_id, actor_email=""):
             "items": [
                 {"label": "User ID", "value": uid or "-"},
                 *([{"label": "Student ID", "value": str(u.get("student_id") or "-")}] if (role == "STUDENT" or u.get("student_id")) else []),
+                *([{"label": "Monthly Fee", "value": f"Rs. {monthly_fee:,}"}] if role == "STUDENT" else []),
                 {"label": "Email", "value": email or "-"},
                 {"label": "Department", "value": dept or "-"},
                 {"label": "Program / Level", "value": program_level or "-"},
@@ -56,7 +58,7 @@ def build_user_table_data(users, filter_role, actor_user_id, actor_email=""):
                 *([{"label": "Rejection Reason", "value": str(u["rejection_reason"]), "fullWidth": True}] if u.get("rejection_reason") else []),
             ],
         }
-        edit_attrs = {"data-user-id": uid, "data-full-name": full_name, "data-email": email, "data-role": role, "data-department": dept, "data-batch": batch, "data-program-level": program_level, "data-filter-role": filter_role, **({"data-is-self": "true"} if is_self else {})}
+        edit_attrs = {"data-user-id": uid, "data-full-name": full_name, "data-email": email, "data-role": role, "data-department": dept, "data-batch": batch, "data-program-level": program_level, "data-monthly-fee": str(monthly_fee), "data-filter-role": filter_role, **({"data-is-self": "true"} if is_self else {})}
         actions = [_view_action(f"View {full_name}", view_payload), _action("Edit", "fa-solid fa-pen-to-square", "openEditUserModal(this)", f"Edit {full_name}", edit_attrs)]
         if not is_self:
             if is_pending:

@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="w-full min-w-0 space-y-4">
+  <header class="ep-page-header flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3.5">
+    <div class="min-w-0">
+      <h2 class="text-xl font-semibold tracking-tight text-[var(--text-primary)]">{{ page_title }}</h2>
+      <p class="text-xs sm:text-sm text-[var(--text-secondary)]">{% if panel_role == 'STUDENT' %}Your Monthly Fee: Rs. {{ monthly_fee|default:7500 }} / month{% else %}Standard Monthly Fee: Rs. 7,500 / student{% endif %}</p>
+    </div>
+    {% if panel_role == 'ADMIN' %}
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="post" action="{% url 'panels:admin_fees' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="send_reminder">
+        <button type="submit" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-[var(--accent-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]">
+          <i class="fa-solid fa-bell text-xs"></i>
+          <span>Send 29th Reminder</span>
+        </button>
+      </form>
+      <form method="post" action="{% url 'panels:admin_fees' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="sync_retrain">
+        <button type="submit" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]">
+          <i class="fa-solid fa-rotate text-xs text-[var(--accent-primary)]"></i>
+          <span>Sync Fees &amp; Re-Train ML</span>
+        </button>
+      </form>
+      <a href="?export=csv{% if month_filter %}&month={{ month_filter }}{% endif %}{% if status_filter and status_filter != 'ALL' %}&status={{ status_filter }}{% endif %}" data-no-loading="true" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+        <i class="fa-solid fa-download text-xs"></i>
+        <span>Export CSV</span>
+      </a>
+    </div>
+    {% elif panel_role == 'ANALYST' %}
+    <form method="post" action="{% url 'panels:analyst_fees' %}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="rescore">
+      <button type="submit" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] bg-[var(--accent-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]">
+        <i class="fa-solid fa-rotate text-xs"></i>
+        <span>Re-Score Risk With Fee Status</span>
+      </button>
+    </form>
+    {% endif %}
+  </header>
+
+  {% if panel_role == 'STUDENT' and has_unpaid %}
+  <div class="rounded-[12px] border border-[var(--status-danger)] bg-[var(--accent-soft)] px-4 py-3 flex items-start gap-3">
+    <i class="fa-solid fa-triangle-exclamation text-[var(--status-danger)] mt-0.5"></i>
+    <div class="min-w-0">
+      <p class="text-sm font-semibold text-[var(--status-danger)]">Unpaid Fee Alert</p>
+      <p class="text-xs text-[var(--text-secondary)] mt-0.5">Submit fee to avoid High-Risk status. Monthly due is Rs. {{ monthly_fee|default:7500 }} per month.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if panel_role == 'ADMIN' and kpis %}
+  <section class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    {% include "components/metric_card.html" with title="Total Students" value=kpis.total_students badge="Fee records" status="info" icon="fa-solid fa-users" %}
+    {% include "components/metric_card.html" with title="Collected PKR" value=kpis.collected_display|default:kpis.collected_pkr badge="Verified paid" status="success" icon="fa-solid fa-money-bill-wave" %}
+    {% include "components/metric_card.html" with title="Pending PKR" value=kpis.pending_display|default:kpis.pending_pkr badge="Awaiting payment" status="warning" icon="fa-solid fa-clock" %}
+    {% include "components/metric_card.html" with title="Unpaid / Overdue" value=kpis.unpaid_count badge="High-risk flagged" status="danger" icon="fa-solid fa-triangle-exclamation" %}
+  </section>
+  {% endif %}
+
+  <section class="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      {% if panel_role == 'ADMIN' %}
+      <form method="get" action="{% url 'panels:admin_fees' %}" class="flex flex-wrap items-center gap-2">
+        <select name="month" class="ep-select h-9 rounded-[10px] px-3 text-xs" onchange="this.form.submit()" aria-label="Filter by billing month">
+          <option value="">All Months</option>
+          {% for m in months %}<option value="{{ m }}" {% if m == month_filter %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select>
+        <select name="status" class="ep-select h-9 rounded-[10px] px-3 text-xs" onchange="this.form.submit()" aria-label="Filter by fee status">
+          <option value="ALL" {% if status_filter == 'ALL' %}selected{% endif %}>All Statuses</option>
+          <option value="UNPAID" {% if status_filter == 'UNPAID' %}selected{% endif %}>Unpaid</option>
+          <option value="PAID" {% if status_filter == 'PAID' %}selected{% endif %}>Paid</option>
+          <option value="OVERDUE" {% if status_filter == 'OVERDUE' %}selected{% endif %}>Overdue</option>
+          <option value="PENDING_VERIFY" {% if status_filter == 'PENDING_VERIFY' %}selected{% endif %}>Pending Verify</option>
+        </select>
+      </form>
+      {% else %}
+      <p class="text-xs font-medium text-[var(--text-secondary)]">Showing live monthly fee records</p>
+      {% endif %}
+      <input type="search" data-table-search="fees-data-table" placeholder="Search student or month..." class="w-full sm:w-64 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none">
+    </div>
+
+    {% include "components/data_table.html" with table_id="fees-data-table" headers=table_headers rows=table_rows page_size=5 empty_message=empty_message %}
+  </section>
+
+  <form id="ep-fee-action-form" method="post" action="" class="hidden">
+    {% csrf_token %}
+  </form>
+
+  <div id="fee-proof-modal" data-ep-modal="true" class="fixed inset-0 z-50 hidden items-center justify-center overflow-y-auto overflow-x-hidden p-3 sm:p-4 md:p-6" role="dialog" aria-modal="true" aria-labelledby="fp-modal-title" aria-hidden="true">
+    <div data-modal-backdrop="fee-proof-modal" class="fixed inset-0 bg-[var(--bg-overlay)] backdrop-blur-sm"></div>
+    <div class="relative z-10 flex min-h-full w-full items-center justify-center pointer-events-none">
+      <div class="pointer-events-auto relative mx-auto my-auto flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-2xl">
+        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5 bg-[var(--bg-surface)]">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <h3 id="fp-modal-title" class="truncate text-base font-semibold text-[var(--text-primary)]">Payment Proof &amp; Details</h3>
+            <span id="fp-status-badge" class="shrink-0 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">Status</span>
+          </div>
+          <button type="button" onclick="window.epCloseFeeProofModal()" aria-label="Close modal" class="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]">
+            <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Student Name</p>
+              <p id="fp-student-name" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)] break-words">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Student ID</p>
+              <p id="fp-student-id" class="mt-0.5 text-xs font-semibold font-mono text-[var(--text-primary)] break-words">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Course &amp; Semester</p>
+              <p id="fp-course-sem" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)] break-words">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Billing Month</p>
+              <p id="fp-month" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Monthly Fee</p>
+              <p id="fp-amount" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Payment Method</p>
+              <p id="fp-method" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">-</p>
+            </div>
+            <div class="sm:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Transaction Ref / TID</p>
+              <p id="fp-ref" class="mt-0.5 text-xs font-semibold font-mono text-[var(--text-primary)] break-all">-</p>
+            </div>
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-2.5">
+              <p class="text-[11px] font-medium text-[var(--text-muted)]">Status</p>
+              <p id="fp-status" class="mt-0.5 text-xs font-semibold text-[var(--text-primary)]">-</p>
+            </div>
+          </div>
+          <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-[var(--text-primary)]">Payment Proof Attachment</p>
+              <span id="fp-proof-name" class="text-[11px] text-[var(--text-muted)] truncate max-w-[16rem]"></span>
+            </div>
+            <div id="fp-proof-img-wrap" class="hidden">
+              <img id="fp-proof-img" src="" alt="Payment proof preview" class="mx-auto max-h-72 w-auto max-w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] object-contain">
+            </div>
+            <div id="fp-proof-pdf-wrap" class="hidden h-72 w-full">
+              <iframe id="fp-proof-pdf" src="about:blank" title="Payment proof PDF" class="h-full w-full rounded-[10px] border border-[var(--border-subtle)] bg-white"></iframe>
+            </div>
+            <div id="fp-proof-file-wrap" class="hidden items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs text-[var(--text-secondary)]">
+              <span class="inline-flex items-center gap-2 truncate"><i class="fa-solid fa-paperclip text-[var(--accent-primary)]"></i><span id="fp-proof-file-label" class="truncate">Attachment</span></span>
+            </div>
+            <div id="fp-proof-empty" class="py-6 text-center text-xs text-[var(--text-muted)]">
+              <i class="fa-regular fa-file-image text-base mb-1 block" aria-hidden="true"></i>
+              <span>No payment proof file uploaded for this record.</span>
+            </div>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border-subtle)] px-5 py-3.5 bg-[var(--bg-surface)]">
+          <a id="fp-open-link" href="#" target="_blank" rel="noopener" data-no-loading="true" class="hidden h-9 items-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]">
+            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
+            <span>Open</span>
+          </a>
+          <a id="fp-download-link" href="#" target="_blank" rel="noopener" download data-no-loading="true" class="hidden h-9 items-center gap-1.5 rounded-[12px] bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]">
+            <i class="fa-solid fa-download text-[11px]" aria-hidden="true"></i>
+            <span>Download Proof</span>
+          </a>
+          <button type="button" onclick="window.epCloseFeeProofModal()" class="inline-flex h-9 items-center justify-center rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const METHOD_HINTS = {
+      'JazzCash': {
+        helper: 'Send amount to Campus JazzCash 0300-0000000 and enter the 12-digit JazzCash TID.',
+        placeholder: 'e.g. JC-849201948210',
+        label: 'JazzCash TID (12-digit)'
+      },
+      'EasyPaisa': {
+        helper: 'Send amount to Campus EasyPaisa 0345-0000000 and enter your EasyPaisa TID.',
+        placeholder: 'e.g. EP-738291048120',
+        label: 'EasyPaisa TID'
+      },
+      'Bank Transfer': {
+        helper: 'Transfer via IBFT / Bank Counter Challan and enter your IBFT / Challan Ref.',
+        placeholder: 'e.g. IBFT-904821 / Challan #1042',
+        label: 'IBFT / Challan Reference'
+      },
+      'Cash': {
+        helper: 'Pay at Campus Accounts Office and enter the printed Cash Receipt / Slip ID.',
+        placeholder: 'e.g. CASH-RCP-1042',
+        label: 'Cash Receipt / Slip ID'
+      }
+    };
+    function syncMethodHints(methodVal) {
+      const cfg = METHOD_HINTS[methodVal] || METHOD_HINTS['JazzCash'];
+      const helperEl = document.querySelector('[data-field-helper="payment_method"]');
+      const refInput = document.getElementById('modal-field-transaction_ref');
+      const refLabel = document.querySelector('label[for="modal-field-transaction_ref"]');
+      if (helperEl) helperEl.textContent = cfg.helper;
+      if (refInput) refInput.placeholder = cfg.placeholder;
+      if (refLabel) refLabel.textContent = cfg.label;
+    }
+    window.epRunFeeBtn = function (btn) {
+      if (!btn) return;
+      const form = document.getElementById('ep-fee-action-form');
+      if (!form) return;
+      const postUrl = btn.getAttribute('data-post-url') || '';
+      form.setAttribute('action', postUrl);
+      form.querySelectorAll('[data-fee-dynamic]').forEach(function (el) { el.remove(); });
+      Array.from(btn.attributes).forEach(function (attr) {
+        if (!attr.name.startsWith('data-') || attr.name === 'data-post-url') return;
+        const fieldName = attr.name.slice(5).replace(/-/g, '_');
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = fieldName;
+        input.value = attr.value || '';
+        input.setAttribute('data-fee-dynamic', '1');
+        form.appendChild(input);
+      });
+      form.submit();
+    };
+    window.epOpenSubmitFeeModal = function (btn) {
+      const feeId = btn ? (btn.getAttribute('data-fee-id') || '') : '';
+      const month = btn ? (btn.getAttribute('data-month') || '') : '';
+      const amountDisplay = btn ? (btn.getAttribute('data-amount-display') || 'Rs. 7,500') : 'Rs. 7,500';
+      if (typeof window.openFormModal !== 'function') return;
+      const defMethod = 'JazzCash';
+      window.openFormModal({
+        title: 'Submit Monthly Fee (' + amountDisplay + ')',
+        headerBadge: month,
+        actionUrl: '{% url "panels:student_fees" %}',
+        method: 'post',
+        enctype: 'multipart/form-data',
+        submitText: 'Submit Payment',
+        fields: [
+          { name: 'action', type: 'hidden', value: 'submit_fee' },
+          { name: 'fee_id', type: 'hidden', value: feeId },
+          {
+            name: 'payment_method',
+            label: 'Payment Method',
+            type: 'select',
+            required: true,
+            value: defMethod,
+            options: ['JazzCash', 'EasyPaisa', 'Bank Transfer', 'Cash'],
+            helperText: METHOD_HINTS[defMethod].helper,
+            onChange: syncMethodHints
+          },
+          {
+            name: 'transaction_ref',
+            label: METHOD_HINTS[defMethod].label,
+            type: 'text',
+            required: true,
+            placeholder: METHOD_HINTS[defMethod].placeholder
+          },
+          {
+            name: 'proof_file',
+            label: 'Payment Proof Screenshot / Slip (Optional)',
+            type: 'file',
+            accept: 'image/*,.pdf',
+            helperText: 'Upload EasyPaisa, JazzCash, bank transfer screenshot, or receipt (max 5 MB).',
+            fullWidth: true
+          }
+        ]
+      });
+      syncMethodHints(defMethod);
+    };
+    window.epCloseFeeProofModal = function () {
+      const img = document.getElementById('fp-proof-img');
+      const pdf = document.getElementById('fp-proof-pdf');
+      if (img) img.removeAttribute('src');
+      if (pdf) pdf.src = 'about:blank';
+      if (typeof window.closeCustomModal === 'function') window.closeCustomModal('fee-proof-modal');
+    };
+    window.epOpenFeeProofModal = function (btn) {
+      const d = btn ? btn.dataset : {};
+      const setTxt = function (id, val) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = (val && String(val).trim()) ? String(val).trim() : '-';
+      };
+      const course = (d.course || '').trim();
+      const sem = (d.semester || '').trim();
+      setTxt('fp-student-name', d.studentName);
+      setTxt('fp-student-id', d.studentId);
+      setTxt('fp-course-sem', (course || sem) ? [course, sem].filter(Boolean).join(' · ') : '-');
+      setTxt('fp-month', d.month);
+      setTxt('fp-amount', d.amount || 'Rs. 7,500');
+      setTxt('fp-method', d.method);
+      setTxt('fp-ref', d.ref);
+      setTxt('fp-status', d.status);
+      setTxt('fp-status-badge', d.status || 'Fee');
+      const url = (d.proofUrl || '').trim();
+      const name = (d.proofName || '').trim() || 'payment-proof';
+      const proofNameEl = document.getElementById('fp-proof-name');
+      const imgWrap = document.getElementById('fp-proof-img-wrap');
+      const pdfWrap = document.getElementById('fp-proof-pdf-wrap');
+      const fileWrap = document.getElementById('fp-proof-file-wrap');
+      const emptyEl = document.getElementById('fp-proof-empty');
+      const openLink = document.getElementById('fp-open-link');
+      const dlLink = document.getElementById('fp-download-link');
+      const img = document.getElementById('fp-proof-img');
+      const pdf = document.getElementById('fp-proof-pdf');
+      if (proofNameEl) proofNameEl.textContent = url ? name : '';
+      [imgWrap, pdfWrap, fileWrap, emptyEl].forEach(function (n) {
+        if (n) { n.classList.add('hidden'); n.classList.remove('flex'); }
+      });
+      if (url) {
+        const isPdf = /\.pdf(\?|#|$)/i.test(name) || /\.pdf(\?|#|$)/i.test(url);
+        const isImg = !isPdf && (url.indexOf('data:image/') === 0 || /\.(png|jpe?g|webp|gif|bmp|avif)(\?|#|$)/i.test(name + ' ' + url));
+        if (isImg && img && imgWrap) {
+          img.src = url;
+          imgWrap.classList.remove('hidden');
+        } else if (isPdf && pdf && pdfWrap) {
+          pdf.src = url;
+          pdfWrap.classList.remove('hidden');
+        } else if (fileWrap) {
+          setTxt('fp-proof-file-label', name);
+          fileWrap.classList.remove('hidden');
+          fileWrap.classList.add('flex');
+        }
+        if (openLink) { openLink.href = url; openLink.classList.remove('hidden'); openLink.classList.add('inline-flex'); }
+        if (dlLink) { dlLink.href = url; dlLink.setAttribute('download', name); dlLink.classList.remove('hidden'); dlLink.classList.add('inline-flex'); }
+      } else {
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        if (openLink) { openLink.classList.add('hidden'); openLink.classList.remove('inline-flex'); }
+        if (dlLink) { dlLink.classList.add('hidden'); dlLink.classList.remove('inline-flex'); }
+      }
+      if (typeof window.openCustomModal === 'function') window.openCustomModal('fee-proof-modal');
+    };
+  })();
+</script>
+{% endblock %}

@@ -1,22 +1,30 @@
 (function () {
   const MESSAGES = {
-    unsupported: 'Voice input is not supported in this browser. Please use Chrome or Edge.',
+    unsupported: 'Voice input is not supported in this browser. Please use Google Chrome or Microsoft Edge.',
     insecure: 'Voice input needs a secure connection. Open this site with https:// (or localhost) and try again.',
-    blocked: 'Microphone is blocked. Allow microphone access in the browser address bar and try again.',
+    blocked: 'Microphone is blocked. Allow microphone access in the browser address bar and reload.',
     nomic: 'No microphone found or it is turned off.',
-    nospeech: 'No speech detected. Please try again.',
-    network: 'Speech service unavailable (network).',
+    nospeech: 'No speech detected. Speak clearly and try again.',
+    network: 'Speech recognition needs internet access and Chrome speech service. Check your network or type your message.',
     busy: 'Microphone is busy or not readable. Close other apps using it and try again.'
   };
-  const state = { rec: null, listening: false, starting: false, ctx: null };
+  const state = { rec: null, listening: false, starting: false, suppressed: false, ctx: null };
   const toast = (msg) => { if (typeof window.showToast === 'function') window.showToast(msg, 'warning'); };
-  function status(msg) {
+  const emitInput = (el) => {
+    if (!el || typeof el.dispatchEvent !== 'function') return;
+    const ev = typeof Event === 'function' ? new Event('input', { bubbles: true }) : { type: 'input', bubbles: true };
+    el.dispatchEvent(ev);
+  };
+  function status(msg, tone) {
     const n = state.ctx && state.ctx.statusEl;
     if (!n) return;
     n.textContent = msg || '';
     n.classList.toggle('hidden', !msg);
+    n.classList.toggle('text-[var(--status-danger)]', tone !== 'info' && tone !== 'success');
+    n.classList.toggle('text-[var(--accent-primary)]', tone === 'info');
+    n.classList.toggle('text-[var(--status-success)]', tone === 'success');
   }
-  function warn(msg) { status(msg); toast(msg); }
+  function warn(msg) { status(msg, 'danger'); toast(msg); }
   function setUi(active) {
     state.listening = Boolean(active);
     const c = state.ctx; if (!c) return;
@@ -24,7 +32,10 @@
     if (c.input) c.input.placeholder = active ? 'Listening... speak now' : c.getPlaceholder();
   }
   function stop() {
-    if (state.rec && state.listening) { try { state.rec.stop(); } catch (e) {} }
+    state.suppressed = true;
+    const rec = state.rec;
+    state.rec = null;
+    if (rec && state.listening) { try { rec.stop(); } catch (e) {} }
     setUi(false);
   }
   function errorMessage(code) {
@@ -43,32 +54,67 @@
     return 'Could not access the microphone (' + (name || 'unknown error') + ').';
   }
   function startRecognition(Rec) {
-    let finalText = '', failed = false;
+    let finalText = '', lastInterim = '', failed = false;
+    state.suppressed = false;
     try {
       const rec = new Rec();
       state.rec = rec; rec.interimResults = true; rec.continuous = false; rec.lang = 'en-US';
-      rec.onstart = () => { status(''); setUi(true); };
+      rec.onstart = () => { if (state.rec !== rec) return; status('Listening... speak now', 'info'); setUi(true); };
       rec.onresult = (ev) => {
+        if (state.rec !== rec) return;
         let interim = '';
         for (let i = ev.resultIndex || 0; i < ev.results.length; i += 1) {
           const t = ev.results[i][0] ? String(ev.results[i][0].transcript || '') : '';
           if (ev.results[i].isFinal) finalText += t + ' '; else interim += t;
         }
-        if (state.ctx.input) state.ctx.input.value = (finalText + interim).trim();
+        lastInterim = interim;
+        if (state.ctx && state.ctx.input) {
+          state.ctx.input.value = (finalText + interim).trim();
+          emitInput(state.ctx.input);
+        }
       };
-      rec.onerror = (ev) => { failed = true; setUi(false); const m = errorMessage(ev && ev.error); if (m) warn(m); };
+      rec.onerror = (ev) => {
+        if (state.rec !== rec) return;
+        failed = true; setUi(false);
+        const m = errorMessage(ev && ev.error);
+        if (m) warn(m);
+      };
       rec.onend = () => {
-        const wasListening = state.listening; setUi(false);
-        if (!failed && wasListening && !finalText.trim() && !(state.ctx.input && state.ctx.input.value.trim())) warn(MESSAGES.nospeech);
-        if (state.ctx.input && typeof state.ctx.input.focus === 'function') state.ctx.input.focus();
+        const wasListening = state.listening;
+        const suppressed = state.suppressed || state.rec !== rec;
+        if (state.rec === rec) state.rec = null;
+        setUi(false);
+        if (suppressed) return;
+        const captured = (finalText.trim() || lastInterim.trim());
+        if (!failed && captured) {
+          if (state.ctx && state.ctx.input) {
+            state.ctx.input.value = captured;
+            emitInput(state.ctx.input);
+          }
+          if (state.ctx && typeof state.ctx.onSpeechComplete === 'function') {
+            status('', 'info');
+            state.ctx.onSpeechComplete(captured);
+          } else {
+            status('Captured! Click Send or edit.', 'success');
+            if (state.ctx && state.ctx.input && typeof state.ctx.input.focus === 'function') state.ctx.input.focus();
+          }
+          return;
+        }
+        if (!failed && wasListening && !captured) warn(MESSAGES.nospeech);
+        if (state.ctx && state.ctx.input && typeof state.ctx.input.focus === 'function') state.ctx.input.focus();
       };
       rec.start();
     } catch (err) { setUi(false); warn('Could not start voice input (' + ((err && err.name) || 'error') + '). Please try again.'); }
   }
-  function preflight() {
+  function checkPermissionAndAudio() {
     const md = navigator.mediaDevices;
-    if (!md || typeof md.getUserMedia !== 'function') return Promise.resolve();
-    return md.getUserMedia({ audio: true }).then((stream) => { stream.getTracks().forEach((t) => t.stop()); });
+    const permCheck = (navigator.permissions && typeof navigator.permissions.query === 'function')
+      ? navigator.permissions.query({ name: 'microphone' }).then((res) => { if (res && res.state === 'denied') throw { name: 'NotAllowedError' }; }).catch((e) => { if (e && e.name === 'NotAllowedError') throw e; })
+      : Promise.resolve();
+    return permCheck.then(() => {
+      if (!md || typeof md.getUserMedia !== 'function') return Promise.resolve();
+      return md.getUserMedia({ audio: true }).then((stream) => { stream.getTracks().forEach((t) => t.stop()); });
+    });
   }
   function onClick() {
     if (state.starting) return;
@@ -77,12 +123,14 @@
     if (!Rec) { warn(MESSAGES.unsupported); return; }
     const secure = window.isSecureContext === true || /^(localhost|127\.0\.0\.1|\[::1\])$/.test((window.location && window.location.hostname) || '');
     if (!secure) { warn(MESSAGES.insecure); return; }
-    state.starting = true; status('');
-    preflight().then(() => { state.starting = false; startRecognition(Rec); }).catch((err) => { state.starting = false; setUi(false); warn(mediaErrorMessage(err)); });
+    state.starting = true; status('Requesting microphone...', 'info');
+    checkPermissionAndAudio().then(() => { state.starting = false; startRecognition(Rec); }).catch((err) => { state.starting = false; setUi(false); warn(mediaErrorMessage(err)); });
   }
   function bind(ctx) {
-    if (!ctx || !ctx.micBtn || ctx.micBtn.dataset.micBound === '1') return;
-    ctx.micBtn.dataset.micBound = '1'; state.ctx = ctx;
+    if (!ctx || !ctx.micBtn) return;
+    state.ctx = ctx;
+    if (ctx.micBtn.dataset.micBound === '1') return;
+    ctx.micBtn.dataset.micBound = '1';
     ctx.micBtn.addEventListener('click', () => { state.ctx = ctx; onClick(); });
   }
   window.EpDockVoice = { bind, stop, clearStatus: () => status('') };

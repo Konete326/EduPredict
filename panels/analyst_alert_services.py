@@ -3,6 +3,7 @@ from pymongo import DESCENDING
 from analytics.ml_engine import _resolve_runtime_settings
 from analytics.model_health import get_analyst_accuracy_page_context
 from core.db import courses_col, datasets_log_col, invalidate_cache, notifications_col, student_records_col, users_col
+from panels.name_utils import build_person_name_maps, resolve_person_name
 
 
 def _normalize_severity(raw_value):
@@ -135,3 +136,42 @@ def get_analyst_health_context():
         "portal_settings": base["portal_settings"],
         "db_error": db_error,
     }
+
+
+def send_teacher_fee_risk_alert(student_id, fee_status="UNPAID", course_code="", actor_name="Analyst", actor_role="ANALYST", actor_user_id="", teacher_user_id=""):
+    sid = str(student_id or "").strip()
+    if not sid:
+        return None, "", "Student ID is required."
+    name_maps = build_person_name_maps()
+    rec = student_records_col().find_one({"student_id": sid}, {"_id": 0, "student_id": 1, "full_name": 1, "course_code": 1}) or {}
+    full_name = resolve_person_name(sid, "", rec.get("full_name"), name_maps=name_maps)
+    clean_course = str(course_code or rec.get("course_code") or "GENERAL").strip().upper()
+    clean_status = str(fee_status or "UNPAID").strip().upper()
+    teacher_id, teacher_name = _resolve_course_teacher(clean_course)
+    if not teacher_id and teacher_user_id:
+        teacher_id = str(teacher_user_id).strip()
+        tdoc = users_col().find_one({"user_id": teacher_id}, {"_id": 0, "full_name": 1}) or {}
+        teacher_name = str(tdoc.get("full_name") or "").strip()
+    sev = "DANGER" if clean_status == "OVERDUE" else "WARNING"
+    doc = {
+        "title": f"Unpaid Fee Risk Alert: {full_name} ({sid})",
+        "message": f"{full_name} ({sid}, {clean_course}) has {clean_status} monthly fee (Rs. 7,500) affecting High-Risk score. Please follow up.",
+        "severity": sev,
+        "category": "FEE_RISK_ALERT",
+        "target_role": "TEACHER",
+        "target_user_id": teacher_id,
+        "student_id": sid,
+        "course_code": clean_course,
+        "fee_status": clean_status,
+        "teacher_name": teacher_name,
+        "sender_name": str(actor_name or "Analyst").strip(),
+        "sender_role": str(actor_role or "ANALYST").strip().upper(),
+        "sender_user_id": str(actor_user_id or "").strip(),
+        "target_url": "/teacher-panel/fees/",
+        "is_read": False,
+        "created_at": datetime.now(timezone.utc),
+    }
+    notifications_col().insert_one(doc)
+    invalidate_cache()
+    recipient_label = teacher_name or (f"{clean_course} Teacher" if clean_course != "GENERAL" else "Course Teachers")
+    return doc, recipient_label, None

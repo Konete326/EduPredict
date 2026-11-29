@@ -5,6 +5,7 @@ from django.urls import NoReverseMatch, reverse
 from core.db import classroom_messages_col
 from core.decorators import role_required
 from panels.chat_services import (
+    _dedupe_uploads,
     delete_group_message,
     edit_group_message,
     get_user_chat_groups,
@@ -111,27 +112,15 @@ def _render_chat_page(request, is_staff_chat=False):
         except Exception as exc:
             db_error = str(exc)
 
-    return _no_cache(render(
-        request,
-        "panels/classroom_chat.html",
-        {
-            "page_title": "Staff Chat" if is_staff_chat else "Class Chat",
-            "is_staff_chat": is_staff_chat,
-            "chat_api_url": _resolve_api_url(is_staff_chat),
-            "active_role": role,
-            "groups": groups,
-            "selected_group": selected_group,
-            "selected_group_id": selected_gid,
-            "messages_list": messages_list,
-            "messages_data": messages_list,
-            "groups_data": groups,
-            "messages_json": json.dumps(messages_list),
-            "groups_json": json.dumps(groups),
-            "current_user_id": uid,
-            "current_user_role": role,
-            "db_error": db_error,
-        },
-    ))
+    return _no_cache(render(request, "panels/classroom_chat.html", {
+        "page_title": "Staff Chat" if is_staff_chat else "Class Chat",
+        "is_staff_chat": is_staff_chat,
+        "chat_api_url": _resolve_api_url(is_staff_chat),
+        "active_role": role, "groups": groups, "selected_group": selected_group, "selected_group_id": selected_gid,
+        "messages_list": messages_list, "messages_data": messages_list, "groups_data": groups,
+        "messages_json": json.dumps(messages_list), "groups_json": json.dumps(groups),
+        "current_user_id": uid, "current_user_role": role, "db_error": db_error,
+    }))
 
 
 def _handle_chat_api(request, is_staff_chat=False):
@@ -172,22 +161,21 @@ def _handle_chat_api(request, is_staff_chat=False):
         if action in ("send", "poll"):
             poll_q = str(payload.get("poll_question") or "").strip()
             poll_opts = _extract_poll_options(payload, request) if poll_q else []
-            image_files = list(request.FILES.getlist("images"))
-            single_image = request.FILES.get("image")
-            if single_image and single_image not in image_files:
-                image_files.append(single_image)
-            doc_files = list(request.FILES.getlist("files"))
-            for key in ("file", "document"):
-                single_doc = request.FILES.get(key)
-                if single_doc and single_doc not in doc_files:
-                    doc_files.append(single_doc)
+            image_files = _dedupe_uploads(list(request.FILES.getlist("images")) or ([request.FILES.get("image")] if request.FILES.get("image") else []))
+            raw_docs = list(request.FILES.getlist("files"))
+            if not raw_docs:
+                for key in ("file", "document"):
+                    if request.FILES.get(key):
+                        raw_docs = [request.FILES.get(key)]
+                        break
+            doc_files = _dedupe_uploads(raw_docs)
             msg_id, err = send_fn(
                 gid, user, text=payload.get("text") or "", audio_file=request.FILES.get("audio"),
                 poll_question=poll_q, poll_options=poll_opts, reply_to_id=payload.get("reply_to_id") or "",
                 image_files=image_files, doc_files=doc_files,
             )
             if err:
-                status = 403 if any(k in err.lower() for k in ("deactivated", "access", "required")) else 400
+                status = 403 if any(k in err.lower() for k in ("deactivated", "access", "required", "only", "cannot")) else 400
                 return _no_cache(JsonResponse({"ok": False, "error": err}, status=status))
             msgs, _ = list_fn(gid, user)
             return _no_cache(JsonResponse({"ok": True, "msg_id": msg_id, "group_id": gid, "messages": msgs}))
@@ -218,7 +206,7 @@ def _handle_chat_api(request, is_staff_chat=False):
             else:
                 ok, err = vote_fn(mid, payload.get("option_idx"), user)
             if not ok:
-                status = 403 if any(k in str(err or "").lower() for k in ("deactivated", "access")) else 400
+                status = 403 if any(k in str(err or "").lower() for k in ("deactivated", "access", "only", "cannot", "required")) else 400
                 return _no_cache(JsonResponse({"ok": False, "error": err}, status=status))
             msgs, _ = list_fn(target_gid, user) if target_gid else ([], None)
             return _no_cache(JsonResponse({"ok": True, "msg_id": mid, "group_id": target_gid, "messages": msgs, "groups": groups_fn(user)}))
@@ -230,6 +218,11 @@ def _handle_chat_api(request, is_staff_chat=False):
 
 @role_required(["STUDENT", "TEACHER", "ADMIN"])
 def classroom_chat_view(request):
+    try:
+        from panels.fee_services import maybe_run_29th_fee_reminders
+        maybe_run_29th_fee_reminders()
+    except Exception:
+        pass
     return _render_chat_page(request, is_staff_chat=False)
 
 

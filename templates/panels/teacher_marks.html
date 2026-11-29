@@ -15,9 +15,9 @@
 {% endif %}
 
 <form method="get" action="{% url 'panels:teacher_marks' %}" class="flex flex-wrap items-end gap-3 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">
-  <div class="min-w-[240px] flex-1">
+  <div class="w-full sm:w-auto sm:min-w-[220px] sm:max-w-[320px]">
     <label for="marks-course-select" class="mb-1 block text-xs font-medium text-[var(--text-secondary)]">Select Course</label>
-    <select id="marks-course-select" name="course" onchange="this.form.submit()" class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+    <select id="marks-course-select" name="course" onchange="this.form.submit()" class="ep-select h-9 w-full rounded-[10px] px-3 text-sm">
       <option value="ALL">All Assigned Courses</option>
       {% for opt in course_options %}
       <option value="{{ opt.value }}" {% if course_filter == opt.value %}selected{% endif %}>{{ opt.label }} ({{ opt.semester_label }})</option>

@@ -25,11 +25,11 @@
     <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)]" aria-hidden="true"></i>
     <input id="st-search" type="search" placeholder="Search tests by title or course..." class="h-9 w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pl-8 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none">
   </div>
-  <select id="st-course-filter" aria-label="Filter by course" class="h-9 w-full sm:w-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+  <select id="st-course-filter" aria-label="Filter by course" class="ep-select h-9 w-full sm:w-auto sm:min-w-[160px] sm:max-w-[240px] rounded-[10px] px-3 text-sm">
     <option value="ALL">All Courses</option>
     {% for c in courses %}<option value="{{ c.course_code }}">{{ c.course_code }} - {{ c.title }}</option>{% endfor %}
   </select>
-  <select id="st-status-filter" aria-label="Filter by status" class="h-9 w-full sm:w-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-sm text-[var(--text-primary)]">
+  <select id="st-status-filter" aria-label="Filter by status" class="ep-select h-9 w-full sm:w-auto sm:min-w-[140px] sm:max-w-[200px] rounded-[10px] px-3 text-sm">
     <option value="ALL">All Statuses</option>
     <option value="PENDING">Pending</option>
     <option value="SUBMITTED">Submitted</option>

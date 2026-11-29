@@ -7,14 +7,14 @@
       <h2 class="text-xl font-semibold tracking-tight text-[var(--text-primary)]">My Attendance</h2>
       <p class="text-xs sm:text-sm text-[var(--text-secondary)]">{% if semester_label and semester_label != '-' %}<span class="font-medium text-[var(--text-primary)]">{{ semester_label }}</span> · {% endif %}View your daily attendance, course summary, and date activity.</p>
     </div>
-    <form method="get" action="{% url 'panels:student_attendance' %}" id="att-filter-form" class="flex flex-wrap items-center gap-2">
-      <select id="att-filter-course" name="course" aria-label="Filter by course" class="h-9 w-full sm:w-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]">
+    <form method="get" action="{% url 'panels:student_attendance' %}" id="att-filter-form" class="flex flex-wrap items-end gap-2.5">
+      <select id="att-filter-course" name="course" aria-label="Filter by course" class="ep-select h-9 w-full sm:w-auto sm:min-w-[160px] sm:max-w-[240px] rounded-[10px] px-3 text-xs">
         <option value="ALL" {% if course_filter == 'ALL' %}selected{% endif %}>All Courses</option>
         {% for c in courses %}
         <option value="{{ c.course_code }}" {% if course_filter == c.course_code %}selected{% endif %}>{{ c.course_code }} · {{ c.title }}</option>
         {% endfor %}
       </select>
-      <select id="att-filter-status" aria-label="Filter by status" class="h-9 w-full sm:w-auto rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]">
+      <select id="att-filter-status" aria-label="Filter by status" class="ep-select h-9 w-full sm:w-auto sm:min-w-[140px] sm:max-w-[200px] rounded-[10px] px-3 text-xs">
         <option value="ALL">All Statuses</option>
         <option value="PRESENT">Present</option>
         <option value="ABSENT">Absent</option>

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from pymongo import UpdateOne
 from analytics.preprocessing import parse_binary_label, parse_gpa_label
-from core.db import datasets_log_col, ensure_indexes, invalidate_cache, student_records_col
+from core.db import datasets_log_col, ensure_indexes, fee_records_col, invalidate_cache, student_records_col
 
 REQUIRED_COLUMNS = ("student_id",)
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -38,6 +38,7 @@ COLUMN_ALIASES = {
     "final_gpa": "actual_gpa", "next_gpa": "actual_gpa", "target_gpa": "actual_gpa",
     "semester_gpa": "actual_gpa", "earned_gpa": "actual_gpa",
     "actual_anomaly": "anomaly_label", "is_anomaly_label": "anomaly_label", "anomaly_target": "anomaly_label",
+    "fee": "fee_status", "fee_paid": "fee_paid", "monthly_fee": "monthly_fee",
 }
 FIRST_NAMES = ("Ayesha", "Bilal", "Zainab", "Hamza", "Fatima", "Usman", "Hira", "Saad", "Mariam", "Omar", "Sana", "Tariq", "Noor", "Imran", "Amina", "Danish", "Kiran", "Faisal", "Iqra", "Salman")
 LAST_NAMES = ("Khan", "Ahmed", "Malik", "Raza", "Siddiqui", "Hussain", "Farooq", "Butt", "Chaudhry", "Qureshi", "Iqbal", "Sheikh")
@@ -316,3 +317,36 @@ def ingest_dataset(file_obj=None, uploaded_by="", mode="upload", teacher_user=No
         return _failed_result(filename, uploaded_by, f"Database write failed: {exc}", missing_values_fixed)
 
     return {"status": "COMPLETED", "filename": filename, "rows_processed": len(operations), "missing_values_fixed": missing_values_fixed, "labels_detected": label_counts, "column_mappings": column_mappings, "preview_rows": preview_rows, "ingested_rows": ingested_rows}
+
+
+def sync_fee_features_to_student_records(target_month=None):
+    query = {"billing_month": target_month} if target_month else {}
+    fee_map = {}
+    try:
+        docs = list(fee_records_col().find(query, {"_id": 0, "student_id": 1, "status": 1, "billing_month": 1, "amount": 1}).sort("billing_month", 1))
+        for fdoc in docs:
+            sid = str(fdoc.get("student_id") or "").strip()
+            if not sid:
+                continue
+            status = str(fdoc.get("status") or "UNPAID").strip().upper()
+            prev = fee_map.get(sid)
+            if prev and prev["fee_status"] in ("OVERDUE", "UNPAID") and status == "PAID":
+                continue
+            fee_map[sid] = {
+                "fee_status": status,
+                "fee_paid": status == "PAID",
+                "monthly_fee": int(fdoc.get("amount") or 7500),
+            }
+    except Exception:
+        fee_map = {}
+    if fee_map:
+        now = datetime.now(timezone.utc)
+        ops = [UpdateOne({"student_id": sid}, {"$set": {**meta, "updated_at": now}}, upsert=False) for sid, meta in fee_map.items()]
+        try:
+            _write_ops(student_records_col(), ops)
+        except Exception:
+            pass
+    invalidate_cache("analyst:")
+    invalidate_cache("teacher:")
+    invalidate_cache("admin:")
+    return {"synced_students": len(fee_map), "fee_map": fee_map}

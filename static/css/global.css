@@ -302,3 +302,27 @@ html.dark .ep-table-scroll-wrap {
   #ep-a4-print-sheet { display: block !important; width: 100%; }
   body { background: #fff !important; color: #000 !important; }
 }
+select.ep-select, .ep-select {
+  min-height: 2.25rem;
+  border-radius: 10px;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  padding: 0.375rem 0.75rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+select.ep-select:hover, .ep-select:hover {
+  border-color: var(--text-muted);
+}
+select.ep-select:focus, .ep-select:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+html.dark select.ep-select, html.dark .ep-select {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+html.dark select.ep-select:hover, html.dark .ep-select:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}

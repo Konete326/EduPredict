@@ -6,6 +6,12 @@
     <h2 class="text-xl font-semibold tracking-tight text-[var(--text-primary)]">Dashboard</h2>
     <p class="text-xs sm:text-sm text-[var(--text-secondary)]">Check student attendance, marks, and who needs help.</p>
   </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="{% url 'panels:teacher_marks' %}" class="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-elevated)]">
+      <i class="fa-solid fa-pen-to-square text-xs text-[var(--accent-primary)]"></i>
+      <span>Marks Sheet</span>
+    </a>
+  </div>
 </header>
 
 {% if db_error %}

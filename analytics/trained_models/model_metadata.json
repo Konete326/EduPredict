@@ -1,0 +1,138 @@
+{
+  "model_version": "sklearn-rf-ridge-if-v1.1",
+  "training_records_used": 703,
+  "live_records_scored": 3,
+  "training_modes": {
+    "dropout_classifier": "synthetic_anchor_and_heuristic_fallback",
+    "gpa_regressor": "genuine_labels",
+    "anomaly_detector": "unsupervised_isolation_forest"
+  },
+  "evaluation": {
+    "status": "PARTIAL",
+    "evaluated_at": "2026-11-29T12:31:09.821014+00:00",
+    "random_state": 42,
+    "test_size": 0.2,
+    "dataset_summary": {
+      "total_records": 703,
+      "missing_feature_cells": 4,
+      "genuine_dropout_labels": 0,
+      "genuine_gpa_labels": 700,
+      "genuine_anomaly_labels": 0
+    },
+    "models": {
+      "dropout_classifier": {
+        "model_name": "Dropout Risk Classifier (RandomForestClassifier)",
+        "task_type": "classification",
+        "status": "UNAVAILABLE",
+        "uses_genuine_labels": false,
+        "label_source": "synthetic_anchor_and_heuristic_weak_labels",
+        "dataset_info": {
+          "total_rows": 703,
+          "valid_labelled_rows": 0,
+          "unlabelled_or_invalid_rows": 703,
+          "feature_columns": [
+            "attendance_pct",
+            "internal_marks",
+            "assignment_score",
+            "lms_hours_weekly",
+            "previous_gpa"
+          ],
+          "target_column": "dropout_label",
+          "missing_feature_cells": 4
+        },
+        "train_samples": 0,
+        "test_samples": 0,
+        "random_state": 42,
+        "test_size": 0.2,
+        "metrics": null,
+        "warnings": [],
+        "limitations": [
+          "No genuine 'dropout_label' ground truth is available. Current predictions rely on synthetic anchor samples and heuristic weak targets, so real-world classification accuracy cannot be established."
+        ]
+      },
+      "gpa_regressor": {
+        "model_name": "GPA Forecaster (Ridge)",
+        "task_type": "regression",
+        "status": "EVALUATED",
+        "uses_genuine_labels": true,
+        "label_source": "actual_gpa",
+        "dataset_info": {
+          "total_rows": 703,
+          "valid_labelled_rows": 700,
+          "unlabelled_or_invalid_rows": 3,
+          "feature_columns": [
+            "attendance_pct",
+            "internal_marks",
+            "assignment_score",
+            "lms_hours_weekly",
+            "previous_gpa"
+          ],
+          "target_column": "actual_gpa",
+          "missing_feature_cells": 4
+        },
+        "train_samples": 560,
+        "test_samples": 140,
+        "random_state": 42,
+        "test_size": 0.2,
+        "metrics": {
+          "mae": 0.1224,
+          "mse": 0.0232,
+          "rmse": 0.1522,
+          "r2_score": 0.9705
+        },
+        "warnings": [
+          "Excluded 3 rows with missing or invalid 'actual_gpa' values.",
+          "Imputed 4 missing feature cell(s) using training-split medians only."
+        ],
+        "limitations": []
+      },
+      "anomaly_detector": {
+        "model_name": "Anomaly Detector (IsolationForest)",
+        "task_type": "unsupervised",
+        "status": "UNSUPERVISED",
+        "uses_genuine_labels": false,
+        "label_source": "unsupervised_outlier_and_threshold_rules",
+        "dataset_info": {
+          "total_rows": 703,
+          "valid_labelled_rows": 0,
+          "unlabelled_or_invalid_rows": 703,
+          "feature_columns": [
+            "attendance_pct",
+            "internal_marks",
+            "assignment_score",
+            "lms_hours_weekly",
+            "previous_gpa"
+          ],
+          "target_column": "anomaly_label",
+          "missing_feature_cells": 4
+        },
+        "train_samples": 0,
+        "test_samples": 0,
+        "random_state": 42,
+        "test_size": 0.2,
+        "metrics": null,
+        "warnings": [],
+        "limitations": [
+          "IsolationForest runs in unsupervised mode without genuine 'anomaly_label' ground truth; supervised precision and recall cannot be established."
+        ]
+      }
+    },
+    "warnings": [],
+    "model_version": "sklearn-rf-ridge-if-v1.1"
+  },
+  "algorithms": {
+    "gpa_regressor": "Ridge Linear Regression (sklearn Ridge, alpha=1.0)",
+    "dropout_classifier": "Random Forest Classifier (50 trees, max_depth=4)",
+    "anomaly_detector": "Isolation Forest (12% contamination)"
+  },
+  "artifact_path": "analytics/trained_models/edupredict_ml_bundle.joblib",
+  "dataset_csv_path": "static/samples/university_training_dataset_500.csv",
+  "db_collections": [
+    "student_records",
+    "predictions",
+    "datasets_log",
+    "fee_records"
+  ],
+  "trained_at_str": "2026-11-29 12:31 UTC",
+  "artifact_size_kb": 448.5
+}

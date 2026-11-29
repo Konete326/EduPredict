@@ -10,8 +10,9 @@ from pymongo.errors import DuplicateKeyError
 from accounts.services import VALID_ROLES, ensure_accounts_indexes_once, generate_unique_student_id, generate_unique_user_id
 from analytics.data_pipeline import ingest_dataset
 from analytics.ml_engine import run_prediction_pipeline
+from analytics.model_store import get_ml_architecture_summary
 from core.cloudinary_services import encode_image_data_uri, is_cloudinary_configured, upload_ticket_attachment
-from core.db import datasets_log_col, get_cached, invalidate_cache, notifications_col, predictions_col, student_records_col, support_tickets_col, users_col
+from core.db import datasets_log_col, fee_records_col, get_cached, invalidate_cache, notifications_col, predictions_col, student_records_col, support_tickets_col, users_col
 from panels.admin_audit_services import record_audit_log
 from panels.admin_seed import _format_dt, _safe_int, build_backup_payload, ensure_admin_seed_data, get_admin_overview_context as _base_admin_overview
 from panels.notification_services import create_notification
@@ -35,7 +36,7 @@ def _load_live_admin_overview():
     kpis.update({"total_students": live_sr_count if live_sr_count > 0 else student_accounts, "avg_attendance": round(att_sum / att_count, 1) if att_count > 0 else 0.0, "high_risk_count": high_r, "total_predictions": p_col.count_documents(LIVE_RECORD_QUERY)})
     charts["roles_breakdown"] = {"labels": ["Admin", "Teacher", "Student", "Analyst"], "counts": role_counts}
     charts["risk_breakdown"] = {"labels": ["Low Risk", "Medium Risk", "High Risk"], "counts": [low_r, med_r, high_r]}
-    return {**base, "kpis": kpis, "chart_data": charts}
+    return {**base, "kpis": kpis, "chart_data": charts, "ml_architecture": get_ml_architecture_summary()}
 def get_admin_overview_context(): return get_cached("admin:overview:live", _load_live_admin_overview, ttl=30.0)
 def _audit(category, action, summary, severity="INFO", actor="System Admin"):
     try: record_audit_log(actor, "ADMIN", category, action, summary, severity=severity, source="SYSTEM")
@@ -59,11 +60,19 @@ def _load_users(normalized):
         if role in role_counts: role_counts[role] += 1
         if approval_status in ("PENDING", "REJECTED"): role_counts[approval_status] += 1
         if normalized == "ALL" or (normalized in ("PENDING", "REJECTED") and approval_status == normalized) or role == normalized:
-            users.append({"user_id": str(doc.get("user_id") or ""), "full_name": str(doc.get("full_name") or ""), "email": str(doc.get("email") or ""), "role": role, "department": str(doc.get("department") or "General"), "batch": str(doc.get("batch") or "ALL"), "program_level": str(doc.get("program_level") or ("BS / Undergraduate" if role == "STUDENT" else "")), "semester_id": str(doc.get("semester_id") or ""), "phone": str(doc.get("phone") or ""), "bio": str(doc.get("bio") or ""), "is_active": is_active, "approval_status": approval_status, "rejection_reason": str(doc.get("rejection_reason") or ""), "student_id": str(doc.get("student_id") or ""), "assigned_teacher_id": str(doc.get("assigned_teacher_id") or ""), "assigned_teacher_name": str(doc.get("assigned_teacher_name") or ""), "avatar_url": str(doc.get("avatar_url") or ""), "created_at_str": _format_dt(doc.get("created_at")), "last_login_str": _format_dt(doc.get("last_login_at")) if doc.get("last_login_at") else ""})
+            users.append({"user_id": str(doc.get("user_id") or ""), "full_name": str(doc.get("full_name") or ""), "email": str(doc.get("email") or ""), "role": role, "department": str(doc.get("department") or "General"), "batch": str(doc.get("batch") or "ALL"), "program_level": str(doc.get("program_level") or ("BS / Undergraduate" if role == "STUDENT" else "")), "semester_id": str(doc.get("semester_id") or ""), "monthly_fee": _parse_monthly_fee(doc.get("monthly_fee"), default=7500), "phone": str(doc.get("phone") or ""), "bio": str(doc.get("bio") or ""), "is_active": is_active, "approval_status": approval_status, "rejection_reason": str(doc.get("rejection_reason") or ""), "student_id": str(doc.get("student_id") or ""), "assigned_teacher_id": str(doc.get("assigned_teacher_id") or ""), "assigned_teacher_name": str(doc.get("assigned_teacher_name") or ""), "avatar_url": str(doc.get("avatar_url") or ""), "created_at_str": _format_dt(doc.get("created_at")), "last_login_str": _format_dt(doc.get("last_login_at")) if doc.get("last_login_at") else ""})
     return users, role_counts
 def list_users(role_filter="ALL"):
     normalized = str(role_filter or "ALL").strip().upper()
     return get_cached(f"admin:users:{normalized}", lambda: _load_users(normalized), ttl=30.0)
+def _parse_monthly_fee(val, default=7500):
+    try:
+        raw = str(val if val is not None else "").strip()
+        if not raw:
+            return default
+        return max(0, int(float(raw)))
+    except (TypeError, ValueError):
+        return default
 def _validate_user_input(full_name, email, role, department, batch=""):
     clean_name, clean_email, clean_role = str(full_name or "").strip(), str(email or "").strip().lower(), str(role or "").strip().upper()
     if not clean_name: return None, "Full name is required."
@@ -71,7 +80,7 @@ def _validate_user_input(full_name, email, role, department, batch=""):
     except ValidationError: return None, "Please enter a valid email address."
     if clean_role not in VALID_ROLES: return None, "Select a valid role (ADMIN, TEACHER, STUDENT, or ANALYST)."
     return (clean_name, clean_email, clean_role, str(department or "").strip() or "General", str(batch or "").strip()), None
-def create_user_record(full_name, email, password, role, department="", batch="", actor_name="System Admin", program_level="", semester_id="", student_id=""):
+def create_user_record(full_name, email, password, role, department="", batch="", actor_name="System Admin", program_level="", semester_id="", student_id="", monthly_fee=7500):
     ensure_accounts_indexes_once()
     parsed, err = _validate_user_input(full_name, email, role, department, batch)
     if err: return None, err
@@ -88,13 +97,14 @@ def create_user_record(full_name, email, password, role, department="", batch=""
         clean_sid = None
     clean_sem = str(semester_id or "").strip()
     clean_level = str(program_level or "").strip() or ("BS / Undergraduate" if clean_role == "STUDENT" else "")
-    doc = {"user_id": user_id, "full_name": clean_name, "email": clean_email, "password_hash": make_password(password), "role": clean_role, "department": clean_dept, "batch": clean_batch, "is_active": True, "created_at": datetime.now(timezone.utc), **({"program_level": clean_level} if clean_level else {}), **({"student_id": clean_sid} if clean_sid else {}), **({"semester_id": clean_sem} if (clean_role == "STUDENT" and clean_sem) else {})}
+    clean_fee = _parse_monthly_fee(monthly_fee, default=7500) if clean_role == "STUDENT" else None
+    doc = {"user_id": user_id, "full_name": clean_name, "email": clean_email, "password_hash": make_password(password), "role": clean_role, "department": clean_dept, "batch": clean_batch, "is_active": True, "created_at": datetime.now(timezone.utc), **({"program_level": clean_level} if clean_level else {}), **({"student_id": clean_sid} if clean_sid else {}), **({"semester_id": clean_sem} if (clean_role == "STUDENT" and clean_sem) else {}), **({"monthly_fee": clean_fee} if clean_fee is not None else {})}
     try: col.insert_one(doc)
     except DuplicateKeyError: return None, "A user with this email already exists."
     _audit("USERS", "CREATE_USER", f"Created user {clean_name} ({user_id}, {clean_role}).", "SUCCESS", actor=actor_name)
     invalidate_cache()
     return doc, None
-def update_user_record(user_id, full_name, email, role, department="", batch="", password="", actor_user_id=None, actor_email="", actor_name="System Admin", program_level=None, semester_id=None, student_id=None):
+def update_user_record(user_id, full_name, email, role, department="", batch="", password="", actor_user_id=None, actor_email="", actor_name="System Admin", program_level=None, semester_id=None, student_id=None, monthly_fee=None):
     col, clean_uid = users_col(), str(user_id or "").strip()
     existing = col.find_one({"user_id": clean_uid})
     if existing is None: return False, "User record not found."
@@ -114,15 +124,25 @@ def update_user_record(user_id, full_name, email, role, department="", batch="",
         updates["student_id"] = target_sid
         if semester_id is not None:
             updates["semester_id"] = str(semester_id or "").strip()
+        if monthly_fee is not None and str(monthly_fee).strip() != "":
+            updates["monthly_fee"] = _parse_monthly_fee(monthly_fee, default=7500)
+        elif existing.get("monthly_fee") is None:
+            updates["monthly_fee"] = 7500
         sr_updates = {}
         if target_sid and target_sid != old_sid:
             sr_updates["student_id"] = target_sid
         if semester_id is not None:
             sr_updates["semester_id"] = updates["semester_id"]
+        clauses = [{"user_id": clean_uid}] + ([{"student_id": old_sid}] if old_sid else []) + ([{"student_id": target_sid}] if target_sid and target_sid != old_sid else [])
+        target_query = {"$or": clauses} if len(clauses) > 1 else clauses[0]
         if sr_updates:
             try:
-                clauses = [{"user_id": clean_uid}] + ([{"student_id": old_sid}] if old_sid else []) + ([{"student_id": target_sid}] if target_sid and target_sid != old_sid else [])
-                student_records_col().update_many({"$or": clauses} if len(clauses) > 1 else clauses[0], {"$set": sr_updates})
+                student_records_col().update_many(target_query, {"$set": sr_updates})
+            except Exception:
+                pass
+        if "monthly_fee" in updates:
+            try:
+                fee_records_col().update_many({**target_query, "status": {"$in": ["UNPAID", "OVERDUE"]}}, {"$set": {"amount": updates["monthly_fee"]}})
             except Exception:
                 pass
     col.update_one({"_id": existing["_id"]}, {"$set": updates})
@@ -220,7 +240,7 @@ def _load_training_uploads():
     return uploads, build_training_upload_rows(uploads)
 def get_admin_training_context():
     uploads, rows = get_cached("admin:training_uploads", _load_training_uploads, ttl=20.0)
-    return {"ml_status": get_master_training_status(), "training_uploads": uploads, "training_headers": ["Filename", "Uploaded By", "Rows", "Predictions", "Status", "Uploaded At", "Actions"], "training_rows": rows}
+    return {"ml_status": get_master_training_status(), "ml_architecture": get_ml_architecture_summary(), "training_uploads": uploads, "training_headers": ["Filename", "Uploaded By", "Rows", "Predictions", "Status", "Uploaded At", "Actions"], "training_rows": rows}
 def delete_user_record(user_id, actor_user_id=None, actor_email="", actor_name="System Admin"):
     clean_uid, col = str(user_id or "").strip(), users_col()
     existing = col.find_one({"user_id": clean_uid}, {"_id": 1, "email": 1})
@@ -294,3 +314,28 @@ def mark_notifications_read(user_doc):
     invalidate_cache()
     return modified
 from panels.admin_directory_services import build_ticket_table_data, build_training_upload_rows, build_user_table_data
+def sync_fee_records_to_training_and_retrain(actor_name="Admin"):
+    from analytics.data_pipeline import sync_fee_features_to_student_records
+    from panels.fee_services import ensure_student_fee_records
+    try:
+        ensure_student_fee_records()
+    except Exception:
+        pass
+    sync_info = sync_fee_features_to_student_records()
+    synced_count = int(sync_info.get("synced_students") or 0)
+    result = run_prediction_pipeline(persist=True)
+    try:
+        datasets_log_col().insert_one({
+            "filename": "fee_sync_retrain",
+            "uploaded_by": actor_name,
+            "rows_processed": synced_count,
+            "missing_values_fixed": 0,
+            "status": "COMPLETED",
+            "uploaded_at": datetime.now(timezone.utc),
+            "source": "FEE_SYNC",
+        })
+    except Exception:
+        pass
+    _audit("TRAINING", "SYNC_FEES_RETRAIN", f"Synced {synced_count} student fee statuses and retrained ML predictions ({result.get('predictions_generated', 0)} scored).", actor=actor_name)
+    invalidate_cache()
+    return {**result, "synced_students": synced_count}
